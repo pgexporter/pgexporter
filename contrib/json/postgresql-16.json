@@ -1171,6 +1171,80 @@
       ]
     },
     {
+      "tag": "pg_stat_progress_create_index",
+      "collector": "create_index_progress",
+      "sort": "data",
+      "database": "all",
+      "queries": [
+        {
+          "query": "SELECT p.pid, COALESCE(p.datname, p.datid::text, '') AS database, COALESCE(n.nspname, '') AS schemaname, COALESCE(rc.relname, p.relid::text) AS relation, COALESCE(CASE WHEN m.idx LIKE '\"%' THEN replace(substr(m.idx, 2, length(m.idx) - 2), '\"\"', '\"') ELSE m.idx END, ic.relname, NULLIF(p.index_relid, 0)::text, '') AS index_name, p.command, p.phase, p.lockers_total, p.lockers_done, p.blocks_total, p.blocks_done, p.tuples_total, p.tuples_done FROM pg_stat_progress_create_index AS p LEFT JOIN pg_stat_activity AS a ON a.pid = p.pid LEFT JOIN pg_class AS rc ON rc.oid = p.relid LEFT JOIN pg_namespace AS n ON n.oid = rc.relnamespace LEFT JOIN pg_class AS ic ON ic.oid = NULLIF(p.index_relid, 0) LEFT JOIN LATERAL ( SELECT string_agg( CASE WHEN t.m[2] IS NOT NULL THEN ' ' ELSE coalesce(t.m[1], t.m[4], chr(1)) END, '' ORDER BY t.n ) AS sql FROM regexp_matches( a.query, '(\"(?:[^\"]|\"\")*(?:\"|$))|([eE]''(?:[^''\\\\]|\\\\[\\s\\S]|'''')*(?:''|\\\\?$)|''(?:[^'']|'''')*(?:''|$)|(?<![\\w$\\u0080-\\uffff])\\$((?:[A-Za-z_\\u0080-\\uffff][\\w\\u0080-\\uffff]*)?)\\$(?:[^$]|\\$(?![\\w\\u0080-\\uffff]*\\$))*\\$\\3\\$|--[^\\n]*|/\\*(?:[^*/]|\\*(?!/)|/(?!\\*)|/\\*(?:[^*/]|\\*(?!/)|/(?!\\*)|/\\*(?:[^*/]|\\*(?!/)|/(?!\\*)|/\\*(?:[^*/]|\\*(?!/)|/(?!\\*)|/\\*(?:[^*/]|\\*(?!/)|/(?!\\*)|/\\*(?:[^*/]|\\*(?!/)|/(?!\\*)|/\\*(?:[^*/]|\\*(?!/)|/(?!\\*))*\\*/)*\\*/)*\\*/)*\\*/)*\\*/)*\\*/)*\\*/|/\\*(?:(?!\\*/)[\\s\\S])*$)|((?:[^\"''\\\\$/;eE-]|[eE](?!\\''))+|[^;])|(;)', 'g' ) WITH ORDINALITY AS t(m, n) ) AS q ON true LEFT JOIN LATERAL ( SELECT substring(q.sql FROM '(?i)(?:^|\\x01)\\s*CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+(?:CONCURRENTLY\\s+)?(?:IF\\s+NOT\\s+EXISTS\\s+)?(?!(?:CONCURRENTLY|ON)\\M)((?:\"(?:[^\"]|\"\")*\"|[\\w$\\u0080-\\uffff]+))\\s+ON\\s') AS idx ) AS m ON true WHERE p.datname = current_database() ORDER BY p.pid;",
+          "version": 12,
+          "columns": [
+            {
+              "name": "pid",
+              "type": "label"
+            },
+            {
+              "name": "database",
+              "type": "label"
+            },
+            {
+              "name": "schemaname",
+              "type": "label"
+            },
+            {
+              "name": "relation",
+              "type": "label",
+              "description": "Relation name, or relation OID if the name is unavailable"
+            },
+            {
+              "name": "index_name",
+              "type": "label",
+              "description": "Index name, or index OID if the name is unavailable"
+            },
+            {
+              "name": "command",
+              "type": "label"
+            },
+            {
+              "name": "phase",
+              "type": "label"
+            },
+            {
+              "name": "lockers_total",
+              "type": "gauge",
+              "description": "Total number of lockers affecting index creation"
+            },
+            {
+              "name": "lockers_done",
+              "type": "gauge",
+              "description": "Number of lockers already processed"
+            },
+            {
+              "name": "blocks_total",
+              "type": "gauge",
+              "description": "Total number of blocks to process"
+            },
+            {
+              "name": "blocks_done",
+              "type": "gauge",
+              "description": "Number of blocks already processed"
+            },
+            {
+              "name": "tuples_total",
+              "type": "gauge",
+              "description": "Total number of tuples to process"
+            },
+            {
+              "name": "tuples_done",
+              "type": "gauge",
+              "description": "Number of tuples already processed"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "tag": "pg_stat_user_tables_vacuum",
       "collector": "stat_user_tables",
       "sort": "data",
