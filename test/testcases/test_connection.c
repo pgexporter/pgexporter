@@ -288,16 +288,18 @@ MCTF_TEST(test_connection_bind_unix_socket_permissions)
    char sock_path[107];
    struct stat st;
    struct sockaddr_un addr;
-   struct configuration test_config;
+   struct configuration* test_config = NULL;
    void* old_shmem = shmem;
 
-   memset(&test_config, 0, sizeof(struct configuration));
-   test_config.backlog = 5;
-   shmem = &test_config;
+   memset(sock_path, 0, sizeof(sock_path));
+
+   test_config = (struct configuration*)calloc(1, sizeof(struct configuration));
+   MCTF_ASSERT_PTR_NONNULL(test_config, cleanup, "calloc for test_config should succeed");
+   test_config->backlog = 5;
+   shmem = test_config;
 
    MCTF_ASSERT_PTR_NONNULL(mkdtemp(tmp_dir), cleanup, "mkdtemp should succeed");
 
-   memset(sock_path, 0, sizeof(sock_path));
    pgexporter_snprintf(sock_path, sizeof(sock_path), "%s/%s", tmp_dir, ".s.pgexporter");
 
    ret = pgexporter_bind_unix_socket(tmp_dir, ".s.pgexporter", &fd);
@@ -333,6 +335,7 @@ cleanup:
    unlink(sock_path);
    rmdir(tmp_dir);
    shmem = old_shmem;
+   free(test_config);
    MCTF_FINISH();
 }
 
@@ -343,12 +346,13 @@ MCTF_TEST(test_connection_bind_unix_socket_error_cleanup)
 {
    int fd = -1;
    int ret;
-   struct configuration test_config;
+   struct configuration* test_config = NULL;
    void* old_shmem = shmem;
 
-   memset(&test_config, 0, sizeof(struct configuration));
-   test_config.backlog = 5;
-   shmem = &test_config;
+   test_config = (struct configuration*)calloc(1, sizeof(struct configuration));
+   MCTF_ASSERT_PTR_NONNULL(test_config, cleanup, "calloc for test_config should succeed");
+   test_config->backlog = 5;
+   shmem = test_config;
 
    /* Binding to an uncreatable directory should fail and reset fd to -1 */
    ret = pgexporter_bind_unix_socket("/dev/null/invalid_dir", "test.sock", &fd);
@@ -361,5 +365,6 @@ cleanup:
       close(fd);
    }
    shmem = old_shmem;
+   free(test_config);
    MCTF_FINISH();
 }
