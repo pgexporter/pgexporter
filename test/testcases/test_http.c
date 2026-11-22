@@ -28,6 +28,7 @@
  */
 
 #include <pgexporter.h>
+#include <utils.h>
 #include <configuration.h>
 #include <http.h>
 #include <json.h>
@@ -137,6 +138,92 @@ cleanup:
       pgexporter_http_request_destroy(request);
    if (connection)
       pgexporter_http_destroy(connection);
+   pgexporter_test_teardown();
+   MCTF_FINISH();
+}
+
+static int
+fetch_metrics_payload(char** body, size_t* body_size)
+{
+   struct configuration* config = (struct configuration*)shmem;
+   struct http* connection = NULL;
+   struct http_request* request = NULL;
+   struct http_response* response = NULL;
+   int ret = 1;
+
+   *body = NULL;
+   *body_size = 0;
+
+   if (pgexporter_http_create("localhost", config->metrics, false, NULL, NULL, NULL, &connection) != 0)
+   {
+      goto done;
+   }
+
+   if (pgexporter_http_request_create(PGEXPORTER_HTTP_GET, "/metrics", &request) != 0)
+   {
+      goto done;
+   }
+
+   if (pgexporter_http_invoke(connection, request, &response) != PGEXPORTER_HTTP_STATUS_OK ||
+       response == NULL || response->payload.data == NULL)
+   {
+      goto done;
+   }
+
+   *body = malloc(response->payload.data_size + 1);
+   if (*body == NULL)
+   {
+      goto done;
+   }
+
+   memcpy(*body, response->payload.data, response->payload.data_size);
+   (*body)[response->payload.data_size] = '\0';
+   *body_size = response->payload.data_size;
+   ret = 0;
+
+done:
+   pgexporter_http_response_destroy(response);
+   pgexporter_http_request_destroy(request);
+   pgexporter_http_destroy(connection);
+   return ret;
+}
+
+MCTF_TEST(test_http_metrics_cache_reuse)
+{
+   struct configuration* config;
+   char* first = NULL;
+   char* second = NULL;
+   size_t first_size = 0;
+   size_t second_size = 0;
+
+   pgexporter_test_setup();
+
+   config = (struct configuration*)shmem;
+
+   if (!pgexporter_time_is_valid(config->metrics_cache_max_age))
+   {
+      MCTF_SKIP("metrics cache is disabled; set metrics_cache_max_age to exercise the cache-hit path");
+   }
+
+   MCTF_ASSERT(config->metrics_cache_max_size > 0, cleanup, "metrics cache size is zero");
+
+   MCTF_ASSERT(fetch_metrics_payload(&first, &first_size) == 0, cleanup, "first GET /metrics failed");
+   MCTF_ASSERT(first_size > 0, cleanup, "first GET /metrics returned an empty body");
+   MCTF_ASSERT(first_size < config->metrics_cache_max_size, cleanup,
+               "metrics body (%zu bytes) must fit the cache (%zu bytes) so the second request is served from it",
+               first_size, config->metrics_cache_max_size);
+
+   MCTF_ASSERT(fetch_metrics_payload(&second, &second_size) == 0, cleanup, "second GET /metrics failed");
+
+   MCTF_ASSERT(second_size == first_size, cleanup,
+               "cached body size (%zu) differs from the fresh body size (%zu)", second_size, first_size);
+   MCTF_ASSERT(memcmp(first, second, first_size) == 0, cleanup, "cached body differs from the fresh body");
+   MCTF_ASSERT(strstr(second, "# HELP pgexporter_state The state of pgexporter\n") != NULL, cleanup,
+               "cached body is missing the Prometheus HELP line");
+
+cleanup:
+   free(first);
+   free(second);
    pgexporter_test_teardown();
    MCTF_FINISH();
 }

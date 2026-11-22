@@ -314,6 +314,8 @@ pgexporter_initialize_configuration() {
 [pgexporter]
 host = localhost
 metrics = 5002
+metrics_cache_max_age = 60s
+metrics_cache_max_size = 1M
 bridge = 5003
 bridge_endpoints = localhost:5002
 
