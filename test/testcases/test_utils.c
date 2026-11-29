@@ -393,6 +393,8 @@ MCTF_TEST(test_utils_starts_with)
    MCTF_ASSERT(pgexporter_starts_with("abc", ""), cleanup, "every string starts with empty prefix");
    MCTF_ASSERT(pgexporter_starts_with("abc", "abc"), cleanup, "string starts with itself");
    MCTF_ASSERT(!pgexporter_starts_with("ab", "abc"), cleanup, "shorter string cannot start with longer prefix");
+   MCTF_ASSERT(!pgexporter_starts_with(NULL, "abc"), cleanup, "NULL string should return false");
+   MCTF_ASSERT(!pgexporter_starts_with("abc", NULL), cleanup, "NULL prefix should return false");
 
 cleanup:
    MCTF_FINISH();
@@ -405,8 +407,58 @@ MCTF_TEST(test_utils_ends_with)
    MCTF_ASSERT(pgexporter_ends_with("abc", ""), cleanup, "every string ends with empty suffix");
    MCTF_ASSERT(pgexporter_ends_with("abc", "abc"), cleanup, "string ends with itself");
    MCTF_ASSERT(!pgexporter_ends_with("ab", "abc"), cleanup, "shorter string cannot end with longer suffix");
+   MCTF_ASSERT(!pgexporter_ends_with(NULL, ".conf"), cleanup, "NULL string should return false");
+   MCTF_ASSERT(!pgexporter_ends_with("file.conf", NULL), cleanup, "NULL suffix should return false");
 
 cleanup:
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_utils_remove_prefix_and_suffix)
+{
+   char* res = NULL;
+
+   MCTF_ASSERT_PTR_NULL(pgexporter_remove_prefix(NULL, "http://"), cleanup, "NULL input should return NULL");
+   MCTF_ASSERT_PTR_NULL(pgexporter_remove_suffix(NULL, ".conf"), cleanup, "NULL input should return NULL");
+
+   res = pgexporter_remove_prefix("https://example.com", NULL);
+   MCTF_ASSERT_PTR_NONNULL(res, cleanup, "NULL prefix should return copy");
+   MCTF_ASSERT_STR_EQ(res, "https://example.com", cleanup, "NULL prefix mismatch");
+   free(res);
+   res = NULL;
+
+   res = pgexporter_remove_prefix("https://example.com", "https://");
+   MCTF_ASSERT_PTR_NONNULL(res, cleanup, "matching prefix should return suffix");
+   MCTF_ASSERT_STR_EQ(res, "example.com", cleanup, "prefix removal mismatch");
+   free(res);
+   res = NULL;
+
+   res = pgexporter_remove_prefix("https://", "https://");
+   MCTF_ASSERT_PTR_NONNULL(res, cleanup, "exact prefix match should return empty string");
+   MCTF_ASSERT_STR_EQ(res, "", cleanup, "exact prefix match mismatch");
+   free(res);
+   res = NULL;
+
+   res = pgexporter_remove_prefix("example.com", "https://");
+   MCTF_ASSERT_PTR_NONNULL(res, cleanup, "non-matching prefix should return copy");
+   MCTF_ASSERT_STR_EQ(res, "example.com", cleanup, "non-matching prefix mismatch");
+   free(res);
+   res = NULL;
+
+   res = pgexporter_remove_suffix("file.conf", NULL);
+   MCTF_ASSERT_PTR_NONNULL(res, cleanup, "NULL suffix should return copy");
+   MCTF_ASSERT_STR_EQ(res, "file.conf", cleanup, "NULL suffix mismatch");
+   free(res);
+   res = NULL;
+
+   res = pgexporter_remove_suffix("file.conf", ".conf");
+   MCTF_ASSERT_PTR_NONNULL(res, cleanup, "matching suffix should return prefix");
+   MCTF_ASSERT_STR_EQ(res, "file", cleanup, "suffix removal mismatch");
+   free(res);
+   res = NULL;
+
+cleanup:
+   free(res);
    MCTF_FINISH();
 }
 

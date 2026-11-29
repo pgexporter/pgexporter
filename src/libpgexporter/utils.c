@@ -1989,14 +1989,27 @@ pgexporter_total_space(char* path)
 bool
 pgexporter_starts_with(char* str, char* prefix)
 {
+   if (str == NULL || prefix == NULL)
+   {
+      return false;
+   }
+
    return strncmp(prefix, str, strlen(prefix)) == 0;
 }
 
 bool
 pgexporter_ends_with(char* str, char* suffix)
 {
-   int str_len = strlen(str);
-   int suffix_len = strlen(suffix);
+   size_t str_len;
+   size_t suffix_len;
+
+   if (str == NULL || suffix == NULL)
+   {
+      return false;
+   }
+
+   str_len = strlen(str);
+   suffix_len = strlen(suffix);
 
    return (str_len >= suffix_len) && (strcmp(str + (str_len - suffix_len), suffix) == 0);
 }
@@ -2241,33 +2254,34 @@ char*
 pgexporter_remove_prefix(char* orig, char* prefix)
 {
    char* res = NULL;
-   int idx = 0;
-   int len1 = strlen(orig);
-   int len2 = strlen(prefix);
-   int len = 0;
+   size_t len1 = 0;
+   size_t len2 = 0;
+   size_t len = 0;
+
    if (orig == NULL)
    {
       return NULL;
    }
+
    // make a copy of the original one
    if (prefix == NULL || !strcmp(orig, "") || !pgexporter_starts_with(orig, prefix))
    {
       res = pgexporter_append(res, orig);
       return res;
    }
-   while (idx < len1 && idx < len2)
-   {
-      if (orig[idx] == prefix[idx])
-      {
-         idx++;
-      }
-   }
-   len = len1 - idx + 1;
+
+   len1 = strlen(orig);
+   len2 = strlen(prefix);
+   len = len1 - len2 + 1;
    res = malloc(len);
+   if (res == NULL)
+   {
+      return NULL;
+   }
    res[len - 1] = 0;
    if (len > 1)
    {
-      strcpy(res, orig + idx);
+      memcpy(res, orig + len2, len - 1);
    }
    return res;
 }
