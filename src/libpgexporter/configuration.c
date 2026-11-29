@@ -51,6 +51,7 @@
 #include <err.h>
 #include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -4713,6 +4714,11 @@ as_int(char* str, int* i)
    }
 
    if (*endptr != '\0')
+   {
+      goto error;
+   }
+
+   if (val > INT_MAX || val < INT_MIN)
    {
       goto error;
    }
