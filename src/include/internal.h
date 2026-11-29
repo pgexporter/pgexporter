@@ -3255,6 +3255,60 @@ extern "C" {
                       "    tag: pg_stat_progress_repack\n"                                                                                                                              \
                       "    sort: data\n"                                                                                                                                                \
                       "    collector: stat_progress_repack\n"                                                                                                                           \
+                      "\n"                                                                                                                                                              \
+                      "# Per-table autovacuum / analyze scores\n"                                                                                                                       \
+                      "  - queries:\n"                                                                                                                                                  \
+                      "    - query: SELECT\n"                                                                                                                                           \
+                      "                schemaname,\n"                                                                                                                                   \
+                      "                relname,\n"                                                                                                                                      \
+                      "                score,\n"                                                                                                                                        \
+                      "                xid_score,\n"                                                                                                                                    \
+                      "                mxid_score,\n"                                                                                                                                   \
+                      "                vacuum_score,\n"                                                                                                                                 \
+                      "                vacuum_insert_score,\n"                                                                                                                          \
+                      "                analyze_score,\n"                                                                                                                                \
+                      "                do_vacuum,\n"                                                                                                                                    \
+                      "                do_analyze,\n"                                                                                                                                   \
+                      "                for_wraparound\n"                                                                                                                                \
+                      "              FROM pg_stat_autovacuum_scores\n"                                                                                                                  \
+                      "              ORDER BY score DESC;\n"                                                                                                                            \
+                      "      version: 19\n"                                                                                                                                             \
+                      "      columns:\n"                                                                                                                                                \
+                      "        - name: schemaname\n"                                                                                                                                    \
+                      "          type: label\n"                                                                                                                                         \
+                      "        - name: relname\n"                                                                                                                                       \
+                      "          type: label\n"                                                                                                                                         \
+                      "        - name: score\n"                                                                                                                                         \
+                      "          type: gauge\n"                                                                                                                                         \
+                      "          description: Maximum autovacuum score across all component scores for the table\n"                                                                     \
+                      "        - name: xid_score\n"                                                                                                                                     \
+                      "          type: gauge\n"                                                                                                                                         \
+                      "          description: Transaction ID age component score\n"                                                                                                     \
+                      "        - name: mxid_score\n"                                                                                                                                    \
+                      "          type: gauge\n"                                                                                                                                         \
+                      "          description: Multixact ID age component score\n"                                                                                                       \
+                      "        - name: vacuum_score\n"                                                                                                                                  \
+                      "          type: gauge\n"                                                                                                                                         \
+                      "          description: Vacuum component score\n"                                                                                                                 \
+                      "        - name: vacuum_insert_score\n"                                                                                                                           \
+                      "          type: gauge\n"                                                                                                                                         \
+                      "          description: Vacuum insert component score\n"                                                                                                          \
+                      "        - name: analyze_score\n"                                                                                                                                 \
+                      "          type: gauge\n"                                                                                                                                         \
+                      "          description: Analyze component score\n"                                                                                                                \
+                      "        - name: do_vacuum\n"                                                                                                                                     \
+                      "          type: gauge\n"                                                                                                                                         \
+                      "          description: Whether autovacuum would vacuum the table (1 = yes, 0 = no)\n"                                                                            \
+                      "        - name: do_analyze\n"                                                                                                                                    \
+                      "          type: gauge\n"                                                                                                                                         \
+                      "          description: Whether autovacuum would analyze the table (1 = yes, 0 = no)\n"                                                                           \
+                      "        - name: for_wraparound\n"                                                                                                                                \
+                      "          type: gauge\n"                                                                                                                                         \
+                      "          description: Whether autovacuum would vacuum the table for wraparound prevention (1 = yes, 0 = no)\n"                                                  \
+                      "    tag: pg_stat_autovacuum_scores\n"                                                                                                                            \
+                      "    sort: data\n"                                                                                                                                                \
+                      "    collector: autovacuum_scores\n"                                                                                                                              \
+                      "    database: all\n"                                                                                                                                             \
                       "\n"
 
 #define INTERNAL_ALERTS_YAML ""                                                                                                                                                  \
