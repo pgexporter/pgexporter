@@ -1402,3 +1402,42 @@ metrics:
     - name: index_rebuild_count
       type: gauge
       description: Number of indexes rebuilt so far
+- tag: pg_stat_autovacuum_scores
+  collector: autovacuum_scores
+  sort: data
+  database: all
+  queries:
+  - query: SELECT schemaname, relname, score, xid_score, mxid_score, vacuum_score, vacuum_insert_score, analyze_score, do_vacuum, do_analyze, for_wraparound FROM pg_stat_autovacuum_scores ORDER BY score DESC;
+    version: 19
+    columns:
+    - name: schemaname
+      type: label
+    - name: relname
+      type: label
+    - name: score
+      type: gauge
+      description: Maximum autovacuum score across all component scores for the table
+    - name: xid_score
+      type: gauge
+      description: Transaction ID age component score
+    - name: mxid_score
+      type: gauge
+      description: Multixact ID age component score
+    - name: vacuum_score
+      type: gauge
+      description: Vacuum component score
+    - name: vacuum_insert_score
+      type: gauge
+      description: Vacuum insert component score
+    - name: analyze_score
+      type: gauge
+      description: Analyze component score
+    - name: do_vacuum
+      type: gauge
+      description: Whether autovacuum would vacuum the table (1 = yes, 0 = no)
+    - name: do_analyze
+      type: gauge
+      description: Whether autovacuum would analyze the table (1 = yes, 0 = no)
+    - name: for_wraparound
+      type: gauge
+      description: Whether autovacuum would vacuum the table for wraparound prevention (1 = yes, 0 = no)
