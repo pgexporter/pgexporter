@@ -84,22 +84,30 @@ pgexporter_http_server_parse(SSL* ssl, int fd, struct http_server_request** req)
    char* from = NULL;
    int index;
    int status;
+   int timeout = 0;
+
+   if (req == NULL)
+   {
+      return MESSAGE_STATUS_ERROR;
+   }
 
    *req = NULL;
 
    config = (struct configuration*)shmem;
+   if (config != NULL)
+   {
+      timeout = (int)pgexporter_time_convert(config->authentication_timeout, FORMAT_TIME_S);
+   }
 
-   status = pgexporter_read_timeout_message(ssl, fd,
-                                            (int)pgexporter_time_convert(config->authentication_timeout, FORMAT_TIME_S),
-                                            &msg);
+   status = pgexporter_read_timeout_message(ssl, fd, timeout, &msg);
    if (status != MESSAGE_STATUS_OK)
    {
       pgexporter_log_debug("http_server: failed to read request");
       return MESSAGE_STATUS_ERROR;
    }
 
-   if (msg == NULL || msg->data == NULL || msg->length < 3 ||
-       strncmp((char*)msg->data, "GET", 3) != 0)
+   if (msg == NULL || msg->data == NULL || msg->length < 4 ||
+       strncmp((char*)msg->data, "GET ", 4) != 0)
    {
       pgexporter_log_debug("http_server: not a GET request");
       return MESSAGE_STATUS_ERROR;
