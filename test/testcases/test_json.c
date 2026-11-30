@@ -256,3 +256,60 @@ cleanup:
    pgexporter_json_destroy(copy);
    MCTF_FINISH();
 }
+
+/* ------------------------------------------------------------------ */
+/* NULL and length bounds                                             */
+/* ------------------------------------------------------------------ */
+
+MCTF_TEST(test_json_parse_string_null_and_bounds)
+{
+   struct json* obj = (struct json*)0x1;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_json_parse_string("{}", NULL), 1, cleanup,
+                      "NULL output pointer must return error");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_json_parse_string(NULL, &obj), 1, cleanup,
+                      "NULL string must return error");
+   MCTF_ASSERT_PTR_NULL(obj, cleanup, "obj must be NULL when input is NULL");
+
+   obj = (struct json*)0x1;
+   MCTF_ASSERT_INT_EQ(pgexporter_json_parse_string("", &obj), 1, cleanup,
+                      "empty string must return error");
+   MCTF_ASSERT_PTR_NULL(obj, cleanup, "obj must be NULL when input is empty");
+
+   obj = (struct json*)0x1;
+   MCTF_ASSERT_INT_EQ(pgexporter_json_parse_string("{", &obj), 1, cleanup,
+                      "short string must return error");
+   MCTF_ASSERT_PTR_NULL(obj, cleanup, "obj must be NULL when input is too short");
+
+cleanup:
+   MCTF_FINISH();
+}
+
+/* ------------------------------------------------------------------ */
+/* nested objects and arrays                                          */
+/* ------------------------------------------------------------------ */
+
+MCTF_TEST(test_json_parse_string_nested)
+{
+   struct json* obj = NULL;
+   struct json* server = NULL;
+   struct json* tags = NULL;
+   char* raw = "{\"server\":{\"name\":\"primary\",\"port\":5432,\"tags\":[\"prod\",\"db\"]}}";
+
+   MCTF_ASSERT_INT_EQ(pgexporter_json_parse_string(raw, &obj), 0, cleanup, "parse_string nested failed");
+   MCTF_ASSERT_PTR_NONNULL(obj, cleanup, "parsed object is NULL");
+
+   server = (struct json*)pgexporter_json_get(obj, "server");
+   MCTF_ASSERT_PTR_NONNULL(server, cleanup, "server object is NULL");
+   MCTF_ASSERT_STR_EQ((char*)pgexporter_json_get(server, "name"), "primary", cleanup, "name mismatch");
+   MCTF_ASSERT_INT_EQ((int)pgexporter_json_get(server, "port"), 5432, cleanup, "port mismatch");
+
+   tags = (struct json*)pgexporter_json_get(server, "tags");
+   MCTF_ASSERT_PTR_NONNULL(tags, cleanup, "tags array is NULL");
+   MCTF_ASSERT_INT_EQ((int)pgexporter_json_array_length(tags), 2, cleanup, "tags length mismatch");
+
+cleanup:
+   pgexporter_json_destroy(obj);
+   MCTF_FINISH();
+}
