@@ -473,6 +473,12 @@ MCTF_TEST(test_utils_is_number)
    MCTF_ASSERT(pgexporter_is_number("ff", 16), cleanup, "'ff' is a base-16 number");
    MCTF_ASSERT(pgexporter_is_number("FF", 16), cleanup, "'FF' is a base-16 number");
    MCTF_ASSERT(!pgexporter_is_number("gg", 16), cleanup, "'gg' is not a base-16 number");
+   MCTF_ASSERT(!pgexporter_is_number(NULL, 10), cleanup, "NULL should not be a number");
+   MCTF_ASSERT(!pgexporter_is_number("\n", 10), cleanup, "newline alone should not be a number");
+   MCTF_ASSERT(!pgexporter_is_number("\r\n", 16), cleanup, "CRLF alone should not be a hex number");
+   MCTF_ASSERT(pgexporter_is_number("123\n", 10), cleanup, "digits with trailing newline should be valid");
+   MCTF_ASSERT(pgexporter_is_number("1aF\r\n", 16), cleanup, "hex digits with CRLF should be valid");
+   MCTF_ASSERT(!pgexporter_is_number("12a", 10), cleanup, "hex digit in base 10 should fail");
 
 cleanup:
    MCTF_FINISH();
