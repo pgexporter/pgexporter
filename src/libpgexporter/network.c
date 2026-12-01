@@ -176,6 +176,12 @@ pgexporter_bind_unix_socket(const char* directory, const char* file, int* fd)
       directory = "/tmp/";
    }
 
+   if (strlen(directory) + 1 + strlen(file) >= sizeof(addr.sun_path))
+   {
+      pgexporter_log_error("pgexporter_bind_unix_socket: path too long: %s/%s", directory, file);
+      goto error;
+   }
+
    memset(&buf, 0, sizeof(buf));
    pgexporter_snprintf(&buf[0], sizeof(buf), "%s", directory);
 
