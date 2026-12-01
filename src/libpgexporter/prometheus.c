@@ -488,6 +488,7 @@ retry_cache_locking:
          status = pgexporter_write_message(client_ssl, client_fd, &msg);
          if (status != MESSAGE_STATUS_OK)
          {
+            atomic_store(&cache->lock, STATE_FREE);
             goto error;
          }
       }
@@ -525,6 +526,7 @@ retry_cache_locking:
          status = pgexporter_write_message(client_ssl, client_fd, &msg);
          if (status != MESSAGE_STATUS_OK)
          {
+            atomic_store(&cache->lock, STATE_FREE);
             goto error;
          }
 
@@ -536,6 +538,7 @@ retry_cache_locking:
          if (pgexporter_prometheus_scrape(&container))
          {
             pgexporter_log_error("Failed to create metrics container");
+            atomic_store(&cache->lock, STATE_FREE);
             goto error;
          }
 
@@ -569,6 +572,7 @@ retry_cache_locking:
          status = pgexporter_http_respond_chunked_end(client_ssl, client_fd);
          if (status != MESSAGE_STATUS_OK)
          {
+            atomic_store(&cache->lock, STATE_FREE);
             goto error;
          }
 
