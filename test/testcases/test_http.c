@@ -640,6 +640,57 @@ cleanup:
    MCTF_FINISH();
 }
 
+static int
+metrics_request(int* fd)
+{
+   struct configuration* config = (struct configuration*)shmem;
+   struct timeval tv = {10, 0};
+   char* get = "GET /metrics HTTP/1.1\r\nHost: localhost\r\n\r\n";
+
+   if (pgexporter_connect("localhost", config->metrics, fd))
+   {
+      return 1;
+   }
+
+   pgexporter_socket_nonblocking(*fd, false);
+   setsockopt(*fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+   if (write(*fd, get, strlen(get)) != (ssize_t)strlen(get))
+   {
+      return 1;
+   }
+
+   return 0;
+}
+
+MCTF_TEST(test_http_metrics_client_reset)
+{
+   struct linger linger = {1, 0};
+   char buffer[16];
+   int fd = -1;
+
+   pgexporter_test_setup();
+
+   MCTF_ASSERT(metrics_request(&fd) == 0, cleanup, "Failed to send GET /metrics");
+   MCTF_ASSERT(read(fd, buffer, sizeof(buffer)) > 0, cleanup, "No response to GET /metrics");
+
+   /* Reset the connection while the scrape holds the metrics cache lock */
+   setsockopt(fd, SOL_SOCKET, SO_LINGER, &linger, sizeof(linger));
+   pgexporter_disconnect(fd);
+   fd = -1;
+
+   MCTF_ASSERT(metrics_request(&fd) == 0, cleanup, "Failed to send GET /metrics");
+   memset(buffer, 0, sizeof(buffer));
+   MCTF_ASSERT(read(fd, buffer, sizeof(buffer) - 1) > 0, cleanup, "No response to GET /metrics after a client reset");
+   MCTF_ASSERT(pgexporter_starts_with(buffer, "HTTP/1.1 200"), cleanup, "Unexpected response after a client reset");
+
+cleanup:
+   if (fd != -1)
+      pgexporter_disconnect(fd);
+   pgexporter_test_teardown();
+   MCTF_FINISH();
+}
+
 /* Must run last: shuts down the daemon. Defined last so it registers last and runs last. */
 MCTF_TEST(test_http_shutdown)
 {
