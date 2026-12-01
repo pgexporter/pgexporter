@@ -2316,6 +2316,8 @@ pgexporter_remove_suffix(char* orig, char* suffix)
 bool
 pgexporter_is_number(char* str, int base)
 {
+   bool has_digit = false;
+
    if (str == NULL || strlen(str) == 0)
    {
       return false;
@@ -2331,6 +2333,7 @@ pgexporter_is_number(char* str, int base)
       if (str[i] >= 48 && str[i] <= 57)
       {
          /* Standard numbers */
+         has_digit = true;
       }
       else if (str[i] == '\r' || str[i] == '\n')
       {
@@ -2341,6 +2344,7 @@ pgexporter_is_number(char* str, int base)
          if ((str[i] >= 65 && str[i] <= 70) || (str[i] >= 97 && str[i] <= 102))
          {
             /* Hex */
+            has_digit = true;
          }
          else
          {
@@ -2353,7 +2357,7 @@ pgexporter_is_number(char* str, int base)
       }
    }
 
-   return true;
+   return has_digit;
 }
 
 /* Parser for pgexporter-cli amd pgexporter-admin commands */
