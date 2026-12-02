@@ -30,6 +30,7 @@
 #include <pgexporter.h>
 #include <configuration.h>
 #include <http.h>
+#include <http_server.h>
 #include <json.h>
 #include <management.h>
 #include <network.h>
@@ -739,4 +740,56 @@ validate_metrics_response(char* response_body, const char* metric_pattern)
       return -1;
    }
    return 0;
+}
+
+static int
+parse_raw_http_request(const char* raw, size_t raw_len, struct http_server_request** req)
+{
+   int sv[2] = {-1, -1};
+   ssize_t written;
+   int status;
+
+   if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0)
+   {
+      return MESSAGE_STATUS_ERROR;
+   }
+
+   written = write(sv[0], raw, raw_len);
+   shutdown(sv[0], SHUT_WR);
+   close(sv[0]);
+
+   if (written != (ssize_t)raw_len)
+   {
+      close(sv[1]);
+      return MESSAGE_STATUS_ERROR;
+   }
+
+   status = pgexporter_http_server_parse(NULL, sv[1], req);
+   close(sv[1]);
+   return status;
+}
+
+MCTF_TEST(test_http_server_parse_get_prefix)
+{
+   struct http_server_request* req = NULL;
+
+   pgexporter_test_setup();
+
+   MCTF_ASSERT_INT_EQ(parse_raw_http_request("GET", 3, &req), MESSAGE_STATUS_ERROR, cleanup,
+                      "short 3-byte 'GET' must be rejected");
+   MCTF_ASSERT_PTR_NULL(req, cleanup, "rejected request must leave req NULL");
+
+   MCTF_ASSERT_INT_EQ(parse_raw_http_request("GETX/metrics HTTP/1.1\r\n\r\n", 25, &req), MESSAGE_STATUS_ERROR, cleanup,
+                      "non-GET method with 'GET' prefix must be rejected");
+   MCTF_ASSERT_PTR_NULL(req, cleanup, "rejected GETX request must leave req NULL");
+
+   MCTF_ASSERT_INT_EQ(parse_raw_http_request("GET /metrics HTTP/1.1\r\n\r\n", 25, &req), MESSAGE_STATUS_OK, cleanup,
+                      "valid GET request should succeed");
+   MCTF_ASSERT_PTR_NONNULL(req, cleanup, "valid request must populate req");
+   MCTF_ASSERT_STR_EQ(req->path, "/metrics", cleanup, "parsed path mismatch");
+
+cleanup:
+   pgexporter_http_server_request_destroy(req);
+   pgexporter_test_teardown();
+   MCTF_FINISH();
 }
