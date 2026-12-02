@@ -6700,3 +6700,102 @@ Number of indexes rebuilt so far during repack/cluster/vacuum full, from `pg_sta
 | datname | Name of the database. |
 | command | Operation being performed (CLUSTER, REPACK, VACUUM FULL). |
 | phase | Current phase of the repack operation. |
+
+## pgexporter_pg_stat_autovacuum_scores_score
+
+Maximum value of all component scores for the table, from `pg_stat_autovacuum_scores` (PostgreSQL 19+). Autovacuum orders eligible tables by this score, with higher values processed first. The view contains one row per table in the current database, including TOAST tables.
+
+| Attribute | Description |
+| :-------- | :---------- |
+| server | The configured name/identifier for the PostgreSQL server. |
+| database | The database containing the table. |
+| schemaname | The schema containing the table. |
+| relname | The table name. |
+
+## pgexporter_pg_stat_autovacuum_scores_xid_score
+
+Transaction ID age component score, from `pg_stat_autovacuum_scores` (PostgreSQL 19+). Values greater than `autovacuum_freeze_score_weight` indicate that autovacuum would vacuum the table for transaction ID wraparound prevention.
+
+| Attribute | Description |
+| :-------- | :---------- |
+| server | The configured name/identifier for the PostgreSQL server. |
+| database | The database containing the table. |
+| schemaname | The schema containing the table. |
+| relname | The table name. |
+
+## pgexporter_pg_stat_autovacuum_scores_mxid_score
+
+Multixact ID age component score, from `pg_stat_autovacuum_scores` (PostgreSQL 19+). Values greater than `autovacuum_multixact_freeze_score_weight` indicate that autovacuum would vacuum the table for multixact ID wraparound prevention.
+
+| Attribute | Description |
+| :-------- | :---------- |
+| server | The configured name/identifier for the PostgreSQL server. |
+| database | The database containing the table. |
+| schemaname | The schema containing the table. |
+| relname | The table name. |
+
+## pgexporter_pg_stat_autovacuum_scores_vacuum_score
+
+Vacuum component score, from `pg_stat_autovacuum_scores` (PostgreSQL 19+). Values greater than `autovacuum_vacuum_score_weight` indicate that autovacuum would vacuum the table (unless autovacuum is disabled).
+
+| Attribute | Description |
+| :-------- | :---------- |
+| server | The configured name/identifier for the PostgreSQL server. |
+| database | The database containing the table. |
+| schemaname | The schema containing the table. |
+| relname | The table name. |
+
+## pgexporter_pg_stat_autovacuum_scores_vacuum_insert_score
+
+Vacuum insert component score, from `pg_stat_autovacuum_scores` (PostgreSQL 19+). Values greater than `autovacuum_vacuum_insert_score_weight` indicate that autovacuum would vacuum the table (unless autovacuum is disabled).
+
+| Attribute | Description |
+| :-------- | :---------- |
+| server | The configured name/identifier for the PostgreSQL server. |
+| database | The database containing the table. |
+| schemaname | The schema containing the table. |
+| relname | The table name. |
+
+## pgexporter_pg_stat_autovacuum_scores_analyze_score
+
+Analyze component score, from `pg_stat_autovacuum_scores` (PostgreSQL 19+). Values greater than `autovacuum_analyze_score_weight` indicate that autovacuum would analyze the table (unless autovacuum is disabled).
+
+| Attribute | Description |
+| :-------- | :---------- |
+| server | The configured name/identifier for the PostgreSQL server. |
+| database | The database containing the table. |
+| schemaname | The schema containing the table. |
+| relname | The table name. |
+
+## pgexporter_pg_stat_autovacuum_scores_do_vacuum
+
+Whether autovacuum would vacuum the table (1 = yes, 0 = no), from `pg_stat_autovacuum_scores` (PostgreSQL 19+). This may be 0 even when the component scores indicate a vacuum if autovacuum is disabled.
+
+| Attribute | Description |
+| :-------- | :---------- |
+| server | The configured name/identifier for the PostgreSQL server. |
+| database | The database containing the table. |
+| schemaname | The schema containing the table. |
+| relname | The table name. |
+
+## pgexporter_pg_stat_autovacuum_scores_do_analyze
+
+Whether autovacuum would analyze the table (1 = yes, 0 = no), from `pg_stat_autovacuum_scores` (PostgreSQL 19+). This may be 0 even when the component scores indicate an analyze if autovacuum is disabled.
+
+| Attribute | Description |
+| :-------- | :---------- |
+| server | The configured name/identifier for the PostgreSQL server. |
+| database | The database containing the table. |
+| schemaname | The schema containing the table. |
+| relname | The table name. |
+
+## pgexporter_pg_stat_autovacuum_scores_for_wraparound
+
+Whether autovacuum would vacuum the table for wraparound prevention (1 = yes, 0 = no), from `pg_stat_autovacuum_scores` (PostgreSQL 19+).
+
+| Attribute | Description |
+| :-------- | :---------- |
+| server | The configured name/identifier for the PostgreSQL server. |
+| database | The database containing the table. |
+| schemaname | The schema containing the table. |
+| relname | The table name. |
