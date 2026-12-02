@@ -209,7 +209,7 @@ start_postgresql_container() {
     fi
   fi
 
-  if ss -tlnp 2>/dev/null | grep -q ":$PORT "; then
+  if port_in_use $PORT; then
     local free_port
     free_port=$(find_free_port $((PORT + 1)))
     echo "Port $PORT is already in use; using port $free_port instead"
@@ -249,9 +249,18 @@ remove_postgresql_container() {
   $CONTAINER_ENGINE rm -f $CONTAINER_NAME 2>/dev/null || true
 }
 
+port_in_use() {
+  local p=$1
+  if command -v ss >/dev/null 2>&1; then
+    ss -tlnp 2>/dev/null | grep -q ":$p "
+  else
+    lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1
+  fi
+}
+
 find_free_port() {
   local p=$1
-  while ss -tlnp 2>/dev/null | grep -q ":$p "; do
+  while port_in_use $p; do
     p=$((p + 1))
   done
   echo $p
@@ -386,7 +395,7 @@ execute_testcases() {
       sleep 2
    fi
    for i in {1..10}; do
-      if ! ss -tlnp 2>/dev/null | grep -q ':5002 '; then
+      if ! port_in_use 5002; then
          break
       fi
       if [[ $i -eq 10 ]]; then
