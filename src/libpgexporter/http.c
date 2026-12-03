@@ -586,19 +586,21 @@ http_read_response_header(SSL* ssl, int socket,
    while (!end)
    {
       bytes_read = http_read_bytes(ssl, socket, buffer, sizeof(buffer) - 1);
-      if (bytes_read < 0)
+      if (bytes_read <= 0)
       {
-         free(*header_text);
          goto error;
       }
 
       buffer[bytes_read] = '\0';
       *header_text = pgexporter_append(*header_text, buffer);
+      if (*header_text == NULL)
+      {
+         goto error;
+      }
       total += bytes_read;
 
       if (total > MAX_HEADER_SIZE)
       {
-         free(*header_text);
          goto error;
       }
 
@@ -615,7 +617,6 @@ http_read_response_header(SSL* ssl, int socket,
       http_response->payload.data = malloc(extra + 1);
       if (!http_response->payload.data)
       {
-         free(*header_text);
          goto error;
       }
 
@@ -627,6 +628,8 @@ http_read_response_header(SSL* ssl, int socket,
    (*header_text)[header_len] = '\0';
    return MESSAGE_STATUS_OK;
 error:
+   free(*header_text);
+   *header_text = NULL;
    return MESSAGE_STATUS_ERROR;
 }
 
