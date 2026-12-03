@@ -119,7 +119,7 @@ The generator uses `internal.h` as the single source of truth, automatically cre
 
 ## Editing Grafana Dashboards
 
-The Grafana dashboards are generated from a single annotated template. Each version-specific panel in the template has a `"version"` field indicating the minimum PostgreSQL version required.
+The Grafana dashboards are generated from a single annotated template. Each version-specific panel in the template can have a `"version"` field indicating the minimum PostgreSQL version required and an optional `"max_version"` field indicating the maximum PostgreSQL version supported.
 
 When modifying Grafana dashboards:
 

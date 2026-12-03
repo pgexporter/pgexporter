@@ -893,7 +893,6 @@
           },
           "expr": "rate(pgexporter_pg_stat_bgwriter_buffers_backend[5m])",
           "legendFormat": "Buffers backend",
-          "hide": "${pg_version >= 17}",
           "refId": "C"
         },
         {
@@ -903,7 +902,6 @@
           },
           "expr": "rate(pgexporter_pg_stat_bgwriter_checkpoint_write_time[5m])",
           "legendFormat": "Checkpoint write time",
-          "hide": "${pg_version >= 17}",
           "refId": "D"
         },
         {
@@ -913,12 +911,122 @@
           },
           "expr": "rate(pgexporter_pg_stat_bgwriter_checkpoint_sync_time[5m])",
           "legendFormat": "Checkpoint sync time",
-          "hide": "${pg_version >= 17}",
           "refId": "E"
         }
       ],
       "title": "Background Writer Activity",
-      "type": "timeseries"
+      "type": "timeseries",
+      "max_version": 16
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "Background writer metrics (PostgreSQL 17+)",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 20,
+            "gradientMode": "none",
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            },
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green"
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 58
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "calcs": [
+            "mean",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "pluginVersion": "11.6.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "rate(pgexporter_pg_stat_bgwriter_buffers_alloc[5m])",
+          "legendFormat": "Buffers allocated",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "rate(pgexporter_pg_stat_bgwriter_buffers_clean[5m])",
+          "legendFormat": "Buffers clean",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "rate(pgexporter_pg_stat_bgwriter_maxwritten_clean[5m])",
+          "legendFormat": "Maxwritten clean",
+          "refId": "C"
+        }
+      ],
+      "title": "Background Writer Activity",
+      "type": "timeseries",
+      "version": 17
     },
     {
       "datasource": {
