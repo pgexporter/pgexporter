@@ -2480,6 +2480,34 @@
           ]
         }
       ]
+    },
+    {
+      "tag": "pg_dsm_registry_allocations",
+      "collector": "dsm_registry_allocations",
+      "sort": "data",
+      "queries": [
+        {
+          "query": "SELECT name, type, COALESCE(size,0) AS size FROM pg_dsm_registry_allocations ORDER BY name;",
+          "version": 19,
+          "columns": [
+            {
+              "name": "name",
+              "type": "label",
+              "description": "The name of the allocation in the DSM registry"
+            },
+            {
+              "name": "type",
+              "type": "label",
+              "description": "The type of allocation"
+            },
+            {
+              "name": "size",
+              "type": "gauge",
+              "description": "Size of the allocation in bytes"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

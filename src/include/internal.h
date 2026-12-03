@@ -3255,6 +3255,29 @@ extern "C" {
                       "    tag: pg_stat_progress_repack\n"                                                                                                                              \
                       "    sort: data\n"                                                                                                                                                \
                       "    collector: stat_progress_repack\n"                                                                                                                           \
+                      "\n"                                                                                                                                                              \
+                      "# pg_dsm_registry_allocations \n"                                                                                                                                \
+                      "  - queries:\n"                                                                                                                                                  \
+                      "    - query: SELECT\n"                                                                                                                                           \
+                      "                name,\n"                                                                                                                                         \
+                      "                type,\n"                                                                                                                                         \
+                      "                COALESCE(size,0) AS size\n"                                                                                                                      \
+                      "                FROM pg_dsm_registry_allocations\n"                                                                                                              \
+                      "                ORDER BY name;\n"                                                                                                                                \
+                      "      version: 19\n"                                                                                                                                             \
+                      "      columns:\n"                                                                                                                                                \
+                      "        - name: name\n"                                                                                                                                          \
+                      "          type: label\n"                                                                                                                                         \
+                      "          description: The name of the allocation in the DSM registry\n"                                                                                         \
+                      "        - name: type\n"                                                                                                                                          \
+                      "          type: label\n"                                                                                                                                         \
+                      "          description: The type of allocation\n"                                                                                                                 \
+                      "        - name: size\n"                                                                                                                                          \
+                      "          type: gauge\n"                                                                                                                                         \
+                      "          description: Size of the allocation in bytes\n"                                                                                                        \
+                      "    tag: pg_dsm_registry_allocations\n"                                                                                                                          \
+                      "    sort: data\n"                                                                                                                                                \
+                      "    collector: dsm_registry_allocations\n"                                                                                                                       \
                       "\n"
 
 #define INTERNAL_ALERTS_YAML ""                                                                                                                                                  \
