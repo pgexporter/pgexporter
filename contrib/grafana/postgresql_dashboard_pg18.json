@@ -782,7 +782,7 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Background writer metrics",
+      "description": "Background writer metrics (PostgreSQL 17+)",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -829,20 +829,7 @@
           },
           "unit": "none"
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byRegexp",
-              "options": ".*time.*"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "ms"
-              }
-            ]
-          }
-        ]
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -873,8 +860,8 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(pgexporter_pg_stat_bgwriter_buffers_checkpoint[5m])",
-          "legendFormat": "Buffers checkpoint",
+          "expr": "rate(pgexporter_pg_stat_bgwriter_buffers_alloc[5m])",
+          "legendFormat": "Buffers allocated",
           "refId": "A"
         },
         {
@@ -891,30 +878,9 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "rate(pgexporter_pg_stat_bgwriter_buffers_backend[5m])",
-          "legendFormat": "Buffers backend",
-          "hide": "${pg_version >= 17}",
+          "expr": "rate(pgexporter_pg_stat_bgwriter_maxwritten_clean[5m])",
+          "legendFormat": "Maxwritten clean",
           "refId": "C"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "rate(pgexporter_pg_stat_bgwriter_checkpoint_write_time[5m])",
-          "legendFormat": "Checkpoint write time",
-          "hide": "${pg_version >= 17}",
-          "refId": "D"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${DS_PROMETHEUS}"
-          },
-          "expr": "rate(pgexporter_pg_stat_bgwriter_checkpoint_sync_time[5m])",
-          "legendFormat": "Checkpoint sync time",
-          "hide": "${pg_version >= 17}",
-          "refId": "E"
         }
       ],
       "title": "Background Writer Activity",

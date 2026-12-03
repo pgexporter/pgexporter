@@ -893,7 +893,6 @@
           },
           "expr": "rate(pgexporter_pg_stat_bgwriter_buffers_backend[5m])",
           "legendFormat": "Buffers backend",
-          "hide": "${pg_version >= 17}",
           "refId": "C"
         },
         {
@@ -903,7 +902,6 @@
           },
           "expr": "rate(pgexporter_pg_stat_bgwriter_checkpoint_write_time[5m])",
           "legendFormat": "Checkpoint write time",
-          "hide": "${pg_version >= 17}",
           "refId": "D"
         },
         {
@@ -913,7 +911,6 @@
           },
           "expr": "rate(pgexporter_pg_stat_bgwriter_checkpoint_sync_time[5m])",
           "legendFormat": "Checkpoint sync time",
-          "hide": "${pg_version >= 17}",
           "refId": "E"
         }
       ],
