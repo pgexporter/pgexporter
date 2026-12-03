@@ -115,6 +115,16 @@ Reports whether PostgreSQL is running in FIPS mode.
 | :-------- | :---------- | :----- |
 | server | The configured name/identifier for the PostgreSQL server. | 1: FIPS mode is active., 0: FIPS mode is not active or not detectable. |
 
+## pgexporter_pg_dsm_registry_allocations_size
+
+Shows the size of allocations in the dynamic shared memory (DSM) registry in bytes.
+
+| Attribute | Description |
+| :-------- | :---------- |
+| server | The configured name/identifier for the PostgreSQL server. |
+| name | The name of the allocation in the DSM registry. |
+| type | The type of allocation. |
+
 ## pgexporter_pg_settings_allow_in_place_tablespaces
 
 Reflects the PostgreSQL `allow_in_place_tablespaces` setting, allowing tablespaces inside pg_tblspc for testing (0=off, 1=on).
@@ -6700,3 +6710,4 @@ Number of indexes rebuilt so far during repack/cluster/vacuum full, from `pg_sta
 | datname | Name of the database. |
 | command | Operation being performed (CLUSTER, REPACK, VACUUM FULL). |
 | phase | Current phase of the repack operation. |
+
