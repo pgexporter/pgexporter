@@ -640,6 +640,49 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST_NEGATIVE(test_http_header_read_failure_no_double_free)
+{
+   int status;
+   struct http* connection = NULL;
+   struct http_request* request = NULL;
+   struct http_response* response = NULL;
+   char oversized[MAX_HEADER_SIZE + 64];
+
+   /* Case 1: peer closes mid-header without \r\n\r\n */
+   MCTF_ASSERT(start_echo_server(9999, "HTTP/1.1 200 OK\r\n") == 0, cleanup, "failed to start echo server");
+   MCTF_ASSERT(pgexporter_http_create("localhost", 9999, false, NULL, NULL, NULL, &connection) == 0, cleanup, "failed to establish connection");
+   MCTF_ASSERT(pgexporter_http_request_create(PGEXPORTER_HTTP_GET, "/test", &request) == 0, cleanup, "failed to create request");
+
+   status = pgexporter_http_invoke(connection, request, &response);
+   MCTF_ASSERT(status == PGEXPORTER_HTTP_STATUS_ERROR, cleanup, "truncated header should fail cleanly");
+   MCTF_ASSERT_PTR_NULL(response, cleanup, "response should remain NULL on truncated header");
+
+   pgexporter_http_request_destroy(request);
+   request = NULL;
+   pgexporter_http_destroy(connection);
+   connection = NULL;
+   stop_echo_server();
+
+   /* Case 2: header exceeds MAX_HEADER_SIZE (must not double-free header_text) */
+   memset(oversized, 'A', sizeof(oversized) - 1);
+   oversized[sizeof(oversized) - 1] = '\0';
+
+   MCTF_ASSERT(start_echo_server(9999, oversized) == 0, cleanup, "failed to start echo server for oversized header");
+   MCTF_ASSERT(pgexporter_http_create("localhost", 9999, false, NULL, NULL, NULL, &connection) == 0, cleanup, "failed to establish connection");
+   MCTF_ASSERT(pgexporter_http_request_create(PGEXPORTER_HTTP_GET, "/test", &request) == 0, cleanup, "failed to create request");
+
+   status = pgexporter_http_invoke(connection, request, &response);
+   MCTF_ASSERT(status == PGEXPORTER_HTTP_STATUS_ERROR, cleanup, "oversized header should fail cleanly");
+   MCTF_ASSERT_PTR_NULL(response, cleanup, "response should remain NULL on oversized header");
+
+cleanup:
+   pgexporter_http_request_destroy(request);
+   pgexporter_http_response_destroy(response);
+   pgexporter_http_destroy(connection);
+   stop_echo_server();
+   MCTF_FINISH();
+}
+
 /* Must run last: shuts down the daemon. Defined last so it registers last and runs last. */
 MCTF_TEST(test_http_shutdown)
 {
