@@ -45,7 +45,7 @@ static struct pg_query_alts* node_left_rotate(struct pg_query_alts* root);
 void
 pgexporter_copy_pg_query_alts(struct pg_query_alts** dst, struct pg_query_alts* src)
 {
-   if (!src)
+   if (!dst || !src)
    {
       return;
    }

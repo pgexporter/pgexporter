@@ -590,3 +590,30 @@ cleanup:
    pgexporter_test_config_restore();
    MCTF_FINISH();
 }
+
+MCTF_TEST(test_configuration_conf_set_repeated_updates)
+{
+   pgexporter_test_setup();
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, "15s", 15) == 0,
+               cleanup, "first conf set failed for metrics_cache_max_age=15s");
+   MCTF_ASSERT(pgexporter_test_assert_conf_get_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, 15) == 0,
+               cleanup, "first conf get failed for metrics_cache_max_age");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, "30s", 30) == 0,
+               cleanup, "second conf set failed for metrics_cache_max_age=30s");
+   MCTF_ASSERT(pgexporter_test_assert_conf_get_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, 30) == 0,
+               cleanup, "second conf get failed for metrics_cache_max_age");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, "invalid") == 0,
+               cleanup, "expected invalid conf set to fail");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, "0", 0) == 0,
+               cleanup, "third conf set failed for metrics_cache_max_age=0");
+   MCTF_ASSERT(pgexporter_test_assert_conf_get_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, 0) == 0,
+               cleanup, "third conf get failed for metrics_cache_max_age");
+
+cleanup:
+   pgexporter_test_teardown();
+   MCTF_FINISH();
+}
