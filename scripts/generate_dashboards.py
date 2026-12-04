@@ -4,12 +4,14 @@ Generate versioned Grafana dashboard JSON files from a single annotated template
 
 The template (postgresql_dashboard.json) is the superset dashboard containing
 all panels across every supported PostgreSQL version.  Panels that require a
-minimum PostgreSQL version carry a "version" field (e.g. "version": 14).
-Panels without this field are included in all supported-version dashboards (PostgreSQL 15+).
+minimum PostgreSQL version carry a "version" field (e.g. "version": 14), and
+panels with a maximum supported version carry a "max_version" field
+(e.g. "max_version": 16).
+Panels without these fields are included in all supported-version dashboards (PostgreSQL 15+).
 
 For each target PostgreSQL version the script:
-  1. Filters out panels whose "version" exceeds the target.
-  2. Strips the "version" annotation from the output.
+  1. Filters out panels whose "version" exceeds or "max_version" is below the target.
+  2. Strips the "version" and "max_version" annotations from the output.
   3. Reassigns sequential panel IDs (1, 2, 3, ...).
   4. Recalculates gridPos.y so the layout remains contiguous.
   5. Replaces version-specific metadata (title, uid, description).
@@ -26,7 +28,7 @@ import logging
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 SUPPORTED_VERSIONS: List[int] = [15, 16, 17, 18]
 
@@ -58,18 +60,28 @@ def panel_min_version(panel: Dict[str, Any]) -> int:
     return panel.get('version', DEFAULT_MIN_VERSION)
 
 
+def panel_max_version(panel: Dict[str, Any]) -> Optional[int]:
+    """Return the maximum PostgreSQL version supported by a panel, if bounded."""
+    return panel.get('max_version')
+
+
 def filter_panels(
     panels: List[Dict[str, Any]],
     target_version: int
 ) -> List[Dict[str, Any]]:
-    """Keep only panels whose minimum version does not exceed target_version."""
-    return [p for p in panels if panel_min_version(p) <= target_version]
+    """Keep only panels compatible with target_version."""
+    return [
+        p for p in panels
+        if panel_min_version(p) <= target_version
+        and (panel_max_version(p) is None or target_version <= panel_max_version(p))
+    ]
 
 
 def strip_version_field(panel: Dict[str, Any]) -> Dict[str, Any]:
-    """Return a deep copy of the panel with the "version" annotation removed."""
+    """Return a deep copy of the panel with version annotations removed."""
     cleaned = copy.deepcopy(panel)
     cleaned.pop('version', None)
+    cleaned.pop('max_version', None)
     return cleaned
 
 
