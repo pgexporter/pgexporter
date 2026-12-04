@@ -40,6 +40,7 @@
 
 #include <mctf.h>
 
+#include <limits.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -546,6 +547,125 @@ MCTF_TEST(test_configuration_read_bounds_long_key_and_value)
    MCTF_ASSERT(strlen(config->host) < MISC_LENGTH, cleanup,
                "config->host must be truncated to fit within MISC_LENGTH, not left unset or overrun");
    MCTF_ASSERT(strlen(config->host) > 0, cleanup, "config->host should still hold the truncated value, not be empty");
+
+cleanup:
+   if (file != NULL)
+   {
+      fclose(file);
+   }
+   if (shmem != NULL)
+   {
+      pgexporter_destroy_shared_memory(shmem, sizeof(struct configuration));
+   }
+   unlink(path);
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_configuration_as_int_rejects_unrepresentable)
+{
+   /* Regression test for as_int() accepting values outside the int range.
+    * The ERANGE check only covers long, so a value such as 4294967296 was
+    * narrowed to 0 and -2147483649 to 2147483647, defeating the negative
+    * validation used by the port and size settings. Out-of-range values must
+    * now be rejected so the initialized defaults stay in place. */
+   char path[] = "/tmp/pgexporter_as_int_XXXXXX";
+   void* shmem = NULL;
+   struct configuration* config = NULL;
+   FILE* file = NULL;
+   int fd = -1;
+
+   fd = mkstemp(path);
+   MCTF_ASSERT(fd != -1, cleanup, "mkstemp failed for the scratch config file");
+   file = fdopen(fd, "w");
+   MCTF_ASSERT_PTR_NONNULL(file, cleanup, "fdopen failed for the scratch config file");
+
+   fprintf(file, "[pgexporter]\n");
+   fprintf(file, "host = localhost\n");
+   fprintf(file, "unix_socket_dir = /tmp/\n");
+   fprintf(file, "metrics = 2147483648\n");
+   fprintf(file, "console = -2147483649\n");
+   fprintf(file, "backlog = 4294967296\n");
+   fprintf(file, "history = 5003\n");
+   fprintf(file, "\n");
+   fprintf(file, "[primary]\n");
+   fprintf(file, "host = localhost\n");
+   fprintf(file, "port = 5432\n");
+   fclose(file);
+   file = NULL;
+
+   MCTF_ASSERT(pgexporter_create_shared_memory(sizeof(struct configuration), HUGEPAGE_OFF, &shmem) == 0,
+               cleanup, "failed to create shared memory for the test configuration");
+   MCTF_ASSERT_PTR_NONNULL(shmem, cleanup, "shared memory pointer is NULL");
+
+   pgexporter_init_configuration(shmem);
+   config = (struct configuration*)shmem;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_read_configuration(shmem, path), 0,
+                      cleanup, "an unrepresentable integer must not fail the whole parse");
+
+   MCTF_ASSERT_INT_EQ(config->metrics, -1, cleanup,
+                      "a value above INT_MAX must leave the default in place");
+   MCTF_ASSERT_INT_EQ(config->console, -1, cleanup,
+                      "a value below INT_MIN must leave the default in place");
+   MCTF_ASSERT_INT_EQ(config->backlog, 16, cleanup,
+                      "an out-of-range value must not be truncated into the backlog");
+   MCTF_ASSERT_INT_EQ(config->history, 5003, cleanup,
+                      "a representable value must still parse");
+
+cleanup:
+   if (file != NULL)
+   {
+      fclose(file);
+   }
+   if (shmem != NULL)
+   {
+      pgexporter_destroy_shared_memory(shmem, sizeof(struct configuration));
+   }
+   unlink(path);
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_configuration_as_int_accepts_int_bounds)
+{
+   /* The exact INT_MIN and INT_MAX boundaries are representable, so they
+    * must be accepted; only values outside the int range are rejected. */
+   char path[] = "/tmp/pgexporter_as_int_bounds_XXXXXX";
+   void* shmem = NULL;
+   struct configuration* config = NULL;
+   FILE* file = NULL;
+   int fd = -1;
+
+   fd = mkstemp(path);
+   MCTF_ASSERT(fd != -1, cleanup, "mkstemp failed for the scratch config file");
+   file = fdopen(fd, "w");
+   MCTF_ASSERT_PTR_NONNULL(file, cleanup, "fdopen failed for the scratch config file");
+
+   fprintf(file, "[pgexporter]\n");
+   fprintf(file, "host = localhost\n");
+   fprintf(file, "unix_socket_dir = /tmp/\n");
+   fprintf(file, "console = -2147483648\n");
+   fprintf(file, "history = 2147483647\n");
+   fprintf(file, "\n");
+   fprintf(file, "[primary]\n");
+   fprintf(file, "host = localhost\n");
+   fprintf(file, "port = 5432\n");
+   fclose(file);
+   file = NULL;
+
+   MCTF_ASSERT(pgexporter_create_shared_memory(sizeof(struct configuration), HUGEPAGE_OFF, &shmem) == 0,
+               cleanup, "failed to create shared memory for the test configuration");
+   MCTF_ASSERT_PTR_NONNULL(shmem, cleanup, "shared memory pointer is NULL");
+
+   pgexporter_init_configuration(shmem);
+   config = (struct configuration*)shmem;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_read_configuration(shmem, path), 0,
+                      cleanup, "a configuration at the int boundaries must parse");
+
+   MCTF_ASSERT_INT_EQ(config->console, INT_MIN, cleanup,
+                      "INT_MIN must be accepted for console");
+   MCTF_ASSERT_INT_EQ(config->history, INT_MAX, cleanup,
+                      "INT_MAX must be accepted for history");
 
 cleanup:
    if (file != NULL)
