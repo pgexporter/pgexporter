@@ -37,6 +37,7 @@
 /* system */
 #include <dirent.h>
 #include "lz4.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -80,20 +81,32 @@ pgexporter_lz4d_string(unsigned char* compressed_buffer, size_t compressed_size,
    size_t max_decompressed_size;
    int decompressed_size;
 
+   if (output_string != NULL)
+   {
+      *output_string = NULL;
+   }
+
+   if (compressed_buffer == NULL || output_string == NULL || compressed_size == 0 || compressed_size > (size_t)INT_MAX / 4)
+   {
+      pgexporter_log_error("LZ4: Invalid input parameters");
+      return 1;
+   }
+
    max_decompressed_size = compressed_size * 4;
 
-   *output_string = (char*)malloc(max_decompressed_size);
+   *output_string = (char*)malloc(max_decompressed_size + 1);
    if (*output_string == NULL)
    {
       pgexporter_log_error("LZ4: Allocation failed");
       return 1;
    }
 
-   decompressed_size = LZ4_decompress_safe((const char*)compressed_buffer, *output_string, compressed_size, max_decompressed_size);
+   decompressed_size = LZ4_decompress_safe((const char*)compressed_buffer, *output_string, (int)compressed_size, (int)max_decompressed_size);
    if (decompressed_size < 0)
    {
       pgexporter_log_error("LZ4: Decompress failed");
       free(*output_string);
+      *output_string = NULL;
       return 1;
    }
 
