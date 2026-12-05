@@ -27,6 +27,7 @@
  *
  */
 #include <pgexporter.h>
+#include <lz4_compression.h>
 #include <mctf.h>
 #include <utils.h>
 
@@ -764,5 +765,46 @@ MCTF_TEST(test_utils_resolve_path)
 cleanup:
    unsetenv("PGEXPORTER_TEST_DIR");
    free(resolved);
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_lz4d_exact_4x_ratio)
+{
+   /* 11-byte LZ4 block decoding to 44 'A's (decompressed_size == compressed_size * 4) */
+   unsigned char compressed[11] = {0x1F, 'A', 0x01, 0x00, 19, 0x50, 'A', 'A', 'A', 'A', 'A'};
+   char expected[45];
+   char* output = NULL;
+   int rc = 1;
+
+   memset(expected, 'A', 44);
+   expected[44] = '\0';
+
+   rc = pgexporter_lz4d_string(compressed, sizeof(compressed), &output);
+   MCTF_ASSERT_INT_EQ(rc, 0, cleanup, "lz4d failed on valid 4x block");
+   MCTF_ASSERT_PTR_NONNULL(output, cleanup, "output is NULL");
+   MCTF_ASSERT_STR_EQ(output, expected, cleanup, "decompressed content mismatch");
+
+cleanup:
+   free(output);
+   MCTF_FINISH();
+}
+
+MCTF_TEST_NEGATIVE(test_lz4d_invalid_inputs)
+{
+   unsigned char dummy[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+   char* output = (char*)dummy;
+
+   MCTF_ASSERT(pgexporter_lz4d_string(NULL, 4, &output) != 0, cleanup, "NULL buffer must fail");
+   MCTF_ASSERT_PTR_NULL(output, cleanup, "output must be reset to NULL on NULL buffer");
+
+   output = (char*)dummy;
+   MCTF_ASSERT(pgexporter_lz4d_string(dummy, 0, &output) != 0, cleanup, "zero compressed_size must fail");
+   MCTF_ASSERT_PTR_NULL(output, cleanup, "output must be reset to NULL on zero size");
+
+   output = (char*)dummy;
+   MCTF_ASSERT(pgexporter_lz4d_string(dummy, sizeof(dummy), &output) != 0, cleanup, "corrupt LZ4 block must fail");
+   MCTF_ASSERT_PTR_NULL(output, cleanup, "output must be reset to NULL on decompress failure");
+
+cleanup:
    MCTF_FINISH();
 }
