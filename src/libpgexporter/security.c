@@ -470,7 +470,10 @@ pgexporter_remote_management_scram_sha256(char* username, char* password, int se
       goto error;
    }
 
-   generate_nounce(&client_nounce);
+   if (generate_nounce(&client_nounce) != 0)
+   {
+      goto error;
+   }
 
    status = pgexporter_create_auth_scram256_response(client_nounce, &sasl_response);
    if (status != MESSAGE_STATUS_OK)
@@ -538,7 +541,10 @@ pgexporter_remote_management_scram_sha256(char* username, char* password, int se
       goto error;
    }
 
-   pgexporter_base64_encode((char*)proof, proof_length, &proof_base, &proof_base_length);
+   if (pgexporter_base64_encode((char*)proof, proof_length, &proof_base, &proof_base_length) != 0)
+   {
+      goto error;
+   }
 
    status = pgexporter_create_auth_scram256_continue_response(&wo_proof[0], (char*)proof_base, &sasl_continue_response);
    if (status != MESSAGE_STATUS_OK)
@@ -852,9 +858,18 @@ retry:
       goto error;
    }
 
-   generate_nounce(&server_nounce);
-   generate_salt(&salt, &salt_length);
-   pgexporter_base64_encode(salt, salt_length, &base64_salt, &base64_salt_length);
+   if (generate_nounce(&server_nounce) != 0)
+   {
+      goto error;
+   }
+   if (generate_salt(&salt, &salt_length) != 0)
+   {
+      goto error;
+   }
+   if (pgexporter_base64_encode(salt, salt_length, &base64_salt, &base64_salt_length) != 0)
+   {
+      goto error;
+   }
 
    server_first_message = malloc(89);
    memset(server_first_message, 0, 89);
@@ -929,7 +944,10 @@ retry:
       goto error;
    }
 
-   pgexporter_base64_encode((char*)server_signature_calc, server_signature_calc_length, &base64_server_signature_calc, &base64_server_signature_calc_length);
+   if (pgexporter_base64_encode((char*)server_signature_calc, server_signature_calc_length, &base64_server_signature_calc, &base64_server_signature_calc_length) != 0)
+   {
+      goto error;
+   }
 
    status = pgexporter_create_auth_scram256_final(base64_server_signature_calc, &msg);
    if (status != MESSAGE_STATUS_OK)
@@ -1392,7 +1410,10 @@ server_scram256(char* username, char* password, SSL* ssl, int server_fd)
       goto error;
    }
 
-   generate_nounce(&client_nounce);
+   if (generate_nounce(&client_nounce) != 0)
+   {
+      goto error;
+   }
 
    status = pgexporter_create_auth_scram256_response(client_nounce, &sasl_response);
    if (status != MESSAGE_STATUS_OK)
@@ -1476,7 +1497,10 @@ server_scram256(char* username, char* password, SSL* ssl, int server_fd)
       goto error;
    }
 
-   pgexporter_base64_encode((char*)proof, proof_length, &proof_base, &proof_base_length);
+   if (pgexporter_base64_encode((char*)proof, proof_length, &proof_base, &proof_base_length) != 0)
+   {
+      goto error;
+   }
 
    status = pgexporter_create_auth_scram256_continue_response(&wo_proof[0], (char*)proof_base, &sasl_continue_response);
    if (status != MESSAGE_STATUS_OK)
@@ -1957,7 +1981,10 @@ generate_nounce(char** nounce)
 
    r[s] = '\0';
 
-   pgexporter_base64_encode((char*)&r[0], s, &base, &base_length);
+   if (pgexporter_base64_encode((char*)&r[0], s, &base, &base_length) != 0)
+   {
+      goto error;
+   }
 
    *nounce = base;
 
