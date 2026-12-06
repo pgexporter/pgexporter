@@ -28,6 +28,7 @@
  */
 #include <pgexporter.h>
 #include <mctf.h>
+#include <message.h>
 #include <utils.h>
 
 #include <configuration.h>
@@ -764,5 +765,57 @@ MCTF_TEST(test_utils_resolve_path)
 cleanup:
    unsetenv("PGEXPORTER_TEST_DIR");
    free(resolved);
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_utils_has_message_bounds)
+{
+   unsigned char truncated_short[1] = {'E'};
+   unsigned char neg_len[5] = {'Z', 0xFF, 0xFF, 0xFF, 0xFF};
+   unsigned char truncated_len[5] = {'E', 0x00, 0x00, 0x00, 0x64};
+   unsigned char valid[15] = {'R', 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 'Z', 0x00, 0x00, 0x00, 0x05, 'I'};
+
+   MCTF_ASSERT(!pgexporter_has_message('E', NULL, 5), cleanup, "NULL data must return false");
+   MCTF_ASSERT(!pgexporter_has_message('E', truncated_short, sizeof(truncated_short)), cleanup, "1-byte buffer must return false");
+   MCTF_ASSERT(!pgexporter_has_message('E', neg_len, sizeof(neg_len)), cleanup, "negative length must not loop or match");
+   MCTF_ASSERT(!pgexporter_has_message('E', truncated_len, sizeof(truncated_len)), cleanup, "truncated payload must return false");
+   MCTF_ASSERT(pgexporter_has_message('Z', valid, sizeof(valid)), cleanup, "valid second message must be found");
+   MCTF_ASSERT(!pgexporter_has_message('E', valid, sizeof(valid)), cleanup, "missing message type must return false");
+
+cleanup:
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_utils_extract_message_from_data_bounds)
+{
+   unsigned char truncated_short[1] = {'E'};
+   unsigned char truncated_len[5] = {'E', 0x00, 0x00, 0x00, 0x64};
+   unsigned char small_len[5] = {'E', 0x00, 0x00, 0x00, 0x02};
+   unsigned char neg_len_prefix[10] = {'Z', 0xFF, 0xFF, 0xFF, 0xFF, 'E', 0x00, 0x00, 0x00, 0x04};
+   unsigned char valid[15] = {'R', 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 'Z', 0x00, 0x00, 0x00, 0x05, 'I'};
+   struct message* extracted = NULL;
+
+   MCTF_ASSERT(pgexporter_extract_message_from_data('E', NULL, 5, &extracted) != 0, cleanup, "NULL data must fail");
+   MCTF_ASSERT_PTR_NULL(extracted, cleanup, "extracted must be NULL on NULL data");
+
+   MCTF_ASSERT(pgexporter_extract_message_from_data('E', truncated_short, sizeof(truncated_short), &extracted) != 0, cleanup, "1-byte message must fail");
+   MCTF_ASSERT_PTR_NULL(extracted, cleanup, "extracted must be NULL on 1-byte buffer");
+
+   MCTF_ASSERT(pgexporter_extract_message_from_data('E', truncated_len, sizeof(truncated_len), &extracted) != 0, cleanup, "truncated payload must fail");
+   MCTF_ASSERT_PTR_NULL(extracted, cleanup, "extracted must be NULL on truncated payload");
+
+   MCTF_ASSERT(pgexporter_extract_message_from_data('E', small_len, sizeof(small_len), &extracted) != 0, cleanup, "m_length < 4 must fail");
+   MCTF_ASSERT_PTR_NULL(extracted, cleanup, "extracted must be NULL on m_length < 4");
+
+   MCTF_ASSERT(pgexporter_extract_message_from_data('E', neg_len_prefix, sizeof(neg_len_prefix), &extracted) != 0, cleanup, "negative m_length prefix must fail");
+   MCTF_ASSERT_PTR_NULL(extracted, cleanup, "extracted must be NULL on negative m_length prefix");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_extract_message_from_data('Z', valid, sizeof(valid), &extracted), 0, cleanup, "valid message extraction failed");
+   MCTF_ASSERT_PTR_NONNULL(extracted, cleanup, "extracted must be non-NULL");
+   MCTF_ASSERT_INT_EQ(extracted->kind, 'Z', cleanup, "extracted kind mismatch");
+   MCTF_ASSERT_INT_EQ(extracted->length, 6, cleanup, "extracted length mismatch");
+
+cleanup:
+   pgexporter_free_message(extracted);
    MCTF_FINISH();
 }

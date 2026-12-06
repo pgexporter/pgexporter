@@ -269,28 +269,39 @@ pgexporter_extract_message(char type, struct message* msg, struct message** extr
 bool
 pgexporter_has_message(char type, void* data, size_t data_size)
 {
-   size_t offset;
+   size_t offset = 0;
 
-   offset = 0;
+   if (data == NULL)
+   {
+      return false;
+   }
 
    while (offset < data_size)
    {
-      char t = (char)pgexporter_read_byte(data + offset);
+      char t;
+      int m_length;
+
+      if (data_size - offset < 5)
+      {
+         pgexporter_log_debug("Not enough bytes left for message header");
+         break;
+      }
+
+      t = (char)pgexporter_read_byte((unsigned char*)data + offset);
+      m_length = pgexporter_read_int32((unsigned char*)data + offset + 1);
+
+      if (m_length < 4 || (size_t)m_length > data_size - offset - 1)
+      {
+         pgexporter_log_debug("Invalid message length: %d", m_length);
+         break;
+      }
 
       if (type == t)
       {
          return true;
       }
-      else
-      {
-         offset += 1;
-         if (offset + sizeof(int32_t) > data_size)
-         {
-            pgexporter_log_debug("Not enough bytes left for int32_t");
-            break;
-         }
-         offset += pgexporter_read_int32(data + offset);
-      }
+
+      offset += 1 + (size_t)m_length;
    }
 
    return false;
@@ -326,26 +337,52 @@ pgexporter_extract_message_offset(size_t offset, void* data, struct message** ex
 int
 pgexporter_extract_message_from_data(char type, void* data, size_t data_size, struct message** extracted)
 {
-   size_t offset;
+   size_t offset = 0;
    void* m_data = NULL;
    int m_length;
    struct message* result = NULL;
 
-   offset = 0;
+   if (extracted == NULL)
+   {
+      return 1;
+   }
+
    *extracted = NULL;
 
-   while (result == NULL && offset < data_size)
+   if (data == NULL)
    {
-      char t = (char)pgexporter_read_byte(data + offset);
+      return 1;
+   }
+
+   while (offset < data_size)
+   {
+      char t;
+
+      if (data_size - offset < 5)
+      {
+         break;
+      }
+
+      t = (char)pgexporter_read_byte((unsigned char*)data + offset);
+      m_length = pgexporter_read_int32((unsigned char*)data + offset + 1);
+
+      if (m_length < 4 || (size_t)m_length > data_size - offset - 1)
+      {
+         break;
+      }
 
       if (type == t)
       {
-         m_length = pgexporter_read_int32(data + offset + 1);
-
          result = (struct message*)malloc(sizeof(struct message));
-         m_data = (void*)malloc(1 + m_length);
+         m_data = malloc(1 + (size_t)m_length);
+         if (result == NULL || m_data == NULL)
+         {
+            free(result);
+            free(m_data);
+            return 1;
+         }
 
-         memcpy(m_data, data + offset, 1 + m_length);
+         memcpy(m_data, (unsigned char*)data + offset, 1 + (size_t)m_length);
 
          result->kind = pgexporter_read_byte(m_data);
          result->length = 1 + m_length;
@@ -355,11 +392,8 @@ pgexporter_extract_message_from_data(char type, void* data, size_t data_size, st
 
          return 0;
       }
-      else
-      {
-         offset += 1;
-         offset += pgexporter_read_int32(data + offset);
-      }
+
+      offset += 1 + (size_t)m_length;
    }
 
    return 1;
