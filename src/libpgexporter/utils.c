@@ -3059,7 +3059,7 @@ pgexporter_normalize_path(char* directory_path, char* filename, char* default_pa
    memset(path_buffer, 0, buffer_size);
 
    // If directory_path is provided, try to find the file there first
-   if (directory_path != NULL)
+   if (directory_path != NULL && strlen(directory_path) > 0)
    {
       temp_path = pgexporter_append(NULL, directory_path);
       if (temp_path == NULL)

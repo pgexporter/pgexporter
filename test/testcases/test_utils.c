@@ -808,3 +808,22 @@ MCTF_TEST_NEGATIVE(test_lz4d_invalid_inputs)
 cleanup:
    MCTF_FINISH();
 }
+
+MCTF_TEST(test_utils_normalize_path_empty_dir)
+{
+   char buf[MAX_PATH];
+   char* empty_dir = strdup("");
+
+   MCTF_ASSERT_PTR_NONNULL(empty_dir, cleanup, "strdup failed");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_normalize_path(empty_dir, "pgexporter.conf", NULL, buf, sizeof(buf)), 1,
+                      cleanup, "empty directory_path with NULL default_path should fail");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_normalize_path(empty_dir, "pgexporter.conf", "/nonexistent_pgexporter_default/pgexporter.conf", buf, sizeof(buf)), 0,
+                      cleanup, "empty directory_path should fall back to default_path");
+   MCTF_ASSERT_STR_EQ(buf, "", cleanup, "nonexistent default_path should leave buf empty");
+
+cleanup:
+   free(empty_dir);
+   MCTF_FINISH();
+}
