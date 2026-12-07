@@ -37,6 +37,7 @@
 
 #include <assert.h>
 #include <errno.h>
+#include <poll.h>
 #include <string.h>
 #include <unistd.h>
 #include <openssl/err.h>
@@ -45,6 +46,7 @@
 #include <sys/time.h>
 
 static int read_message(int socket, bool block, int timeout, struct message** msg);
+static bool wait_for_data(int socket, int timeout, time_t start_time);
 static int write_message(int socket, struct message* msg);
 
 static int read_message_from_buffer(struct io_watcher* watcher, struct message** msg);
@@ -68,7 +70,7 @@ pgexporter_read_block_message(SSL* ssl, int socket, struct message** msg)
 }
 
 static int
-read_append(SSL* ssl, int socket, struct message* m, size_t needed)
+read_append(SSL* ssl, int socket, struct message* m, size_t needed, int timeout, time_t start_time)
 {
    ssize_t numbytes;
 
@@ -108,6 +110,10 @@ read_append(SSL* ssl, int socket, struct message* m, size_t needed)
             if (errno == EAGAIN || errno == EWOULDBLOCK)
             {
                errno = 0;
+               if (!wait_for_data(socket, timeout, start_time))
+               {
+                  return MESSAGE_STATUS_ERROR;
+               }
                continue;
             }
 
@@ -126,21 +132,30 @@ read_append(SSL* ssl, int socket, struct message* m, size_t needed)
 int
 pgexporter_read_complete_message(SSL* ssl, int socket, struct message** msg)
 {
+   return pgexporter_read_complete_timeout_message(ssl, socket, 0, msg);
+}
+
+int
+pgexporter_read_complete_timeout_message(SSL* ssl, int socket, int timeout, struct message** msg)
+{
    int status;
    int32_t length;
    size_t total;
+   time_t start_time;
    struct message* m = NULL;
 
    *msg = NULL;
 
-   status = pgexporter_read_block_message(ssl, socket, &m);
+   start_time = time(NULL);
+
+   status = pgexporter_read_timeout_message(ssl, socket, timeout, &m);
    if (status != MESSAGE_STATUS_OK)
    {
       return status;
    }
 
    /* kind (1 byte) + length (4 bytes, includes itself) */
-   status = read_append(ssl, socket, m, 5);
+   status = read_append(ssl, socket, m, 5, timeout, start_time);
    if (status != MESSAGE_STATUS_OK)
    {
       return status;
@@ -155,7 +170,7 @@ pgexporter_read_complete_message(SSL* ssl, int socket, struct message** msg)
 
    total = (size_t)length + 1;
 
-   status = read_append(ssl, socket, m, total);
+   status = read_append(ssl, socket, m, total, timeout, start_time);
    if (status != MESSAGE_STATUS_OK)
    {
       return status;
@@ -891,8 +906,11 @@ read_message(int socket, bool block, int timeout, struct message** msg)
 {
    bool keep_read = false;
    ssize_t numbytes;
+   time_t start_time;
    struct timeval tv;
    struct message* m = NULL;
+
+   start_time = time(NULL);
 
    if (unlikely(timeout > 0))
    {
@@ -949,8 +967,8 @@ read_message(int socket, bool block, int timeout, struct message** msg)
 
          if ((errno == EAGAIN || errno == EWOULDBLOCK) && block)
          {
-            keep_read = true;
             errno = 0;
+            keep_read = wait_for_data(socket, timeout, start_time);
          }
          else
          {
@@ -970,6 +988,30 @@ read_message(int socket, bool block, int timeout, struct message** msg)
    }
 
    return MESSAGE_STATUS_ERROR;
+}
+
+static bool
+wait_for_data(int socket, int timeout, time_t start_time)
+{
+   int wait_ms = -1;
+   double remaining;
+   struct pollfd pfd;
+
+   if (timeout > 0)
+   {
+      remaining = timeout - difftime(time(NULL), start_time);
+      if (remaining <= 0)
+      {
+         return false;
+      }
+      wait_ms = (int)(remaining * 1000);
+   }
+
+   pfd.fd = socket;
+   pfd.events = POLLIN;
+   pfd.revents = 0;
+
+   return poll(&pfd, 1, wait_ms) != 0;
 }
 
 static int

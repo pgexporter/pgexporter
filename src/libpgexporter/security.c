@@ -1037,6 +1037,7 @@ pgexporter_authenticate_host(char* name, char* host, int port, int tls_mode,
    struct message* ssl_msg = NULL;
    struct message* startup_msg = NULL;
    struct message* msg = NULL;
+   struct configuration* config = (struct configuration*)shmem;
 
    *ssl = NULL;
    *fd = -1;
@@ -1087,7 +1088,7 @@ pgexporter_authenticate_host(char* name, char* host, int port, int tls_mode,
          goto error;
       }
 
-      ret = pgexporter_read_block_message(NULL, server_fd, &msg);
+      ret = pgexporter_read_timeout_message(NULL, server_fd, pgexporter_time_convert(config->authentication_timeout, FORMAT_TIME_S), &msg);
       if (ret != MESSAGE_STATUS_OK)
       {
          goto error;
@@ -1147,7 +1148,7 @@ pgexporter_authenticate_host(char* name, char* host, int port, int tls_mode,
       goto error;
    }
 
-   ret = pgexporter_read_block_message(c_ssl, server_fd, &msg);
+   ret = pgexporter_read_timeout_message(c_ssl, server_fd, pgexporter_time_convert(config->authentication_timeout, FORMAT_TIME_S), &msg);
    if (ret != MESSAGE_STATUS_OK)
    {
       goto error;
@@ -1275,6 +1276,7 @@ server_password(char* username, char* password, SSL* ssl, int server_fd)
    int auth_response = -1;
    struct message* auth_msg = NULL;
    struct message* password_msg = NULL;
+   struct configuration* config = (struct configuration*)shmem;
 
    pgexporter_log_trace("server_password");
 
@@ -1300,7 +1302,12 @@ server_password(char* username, char* password, SSL* ssl, int server_fd)
    memcpy(&security_messages[auth_index], password_msg->data, password_msg->length);
    auth_index++;
 
-   status = pgexporter_read_block_message(ssl, server_fd, &auth_msg);
+   status = pgexporter_read_timeout_message(ssl, server_fd, pgexporter_time_convert(config->authentication_timeout, FORMAT_TIME_S), &auth_msg);
+   if (status != MESSAGE_STATUS_OK)
+   {
+      goto error;
+   }
+
    if (auth_msg->length > SECURITY_BUFFER_SIZE)
    {
       pgexporter_log_message(auth_msg);
@@ -1383,6 +1390,7 @@ server_scram256(char* username, char* password, SSL* ssl, int server_fd)
    struct message* sasl_continue_response = NULL;
    struct message* sasl_final = NULL;
    struct message* msg = NULL;
+   struct configuration* config = (struct configuration*)shmem;
 
    pgexporter_log_trace("server_scram256");
 
@@ -1410,7 +1418,7 @@ server_scram256(char* username, char* password, SSL* ssl, int server_fd)
       goto error;
    }
 
-   status = pgexporter_read_complete_message(ssl, server_fd, &msg);
+   status = pgexporter_read_complete_timeout_message(ssl, server_fd, pgexporter_time_convert(config->authentication_timeout, FORMAT_TIME_S), &msg);
    if (status != MESSAGE_STATUS_OK)
    {
       goto error;
@@ -1494,7 +1502,7 @@ server_scram256(char* username, char* password, SSL* ssl, int server_fd)
       goto error;
    }
 
-   status = pgexporter_read_complete_message(ssl, server_fd, &msg);
+   status = pgexporter_read_complete_timeout_message(ssl, server_fd, pgexporter_time_convert(config->authentication_timeout, FORMAT_TIME_S), &msg);
    if (status != MESSAGE_STATUS_OK)
    {
       goto error;
