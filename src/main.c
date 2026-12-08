@@ -2225,6 +2225,9 @@ http_child_serve(int client_fd, struct accept_io* ai, const char* title,
 
    shutdown_ports(false);
 
+   /* A write to a closed connection must fail with EPIPE, not kill the child */
+   signal(SIGPIPE, SIG_IGN);
+
    /*
     * A non-blocking fd here makes the single-shot recv()/SSL_accept() calls
     * in pgexporter_http_server_ssl_accept() fail with WANT_READ/WANT_WRITE.
