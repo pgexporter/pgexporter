@@ -145,6 +145,11 @@ if (${CMAKE_SYSTEM_NAME} STREQUAL "Linux")
     add_compile_options(-DHAVE_KQUEUE)
   endif ()
 
+  check_include_file("execinfo.h" HAVE_EXECINFO_H)
+  if (HAVE_EXECINFO_H)
+    add_compile_options(-DHAVE_EXECINFO_H)
+  endif()
+
   # Include directories
   include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/include
