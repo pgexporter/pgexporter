@@ -392,6 +392,7 @@ pgexporter_read_json(struct configuration* config, struct prometheus* prometheus
       if (parse_metrics(metrics_array, &json_config))
       {
          pgexporter_json_destroy(root);
+         free_json_config(&json_config);
          return 1;
       }
    }
@@ -432,8 +433,15 @@ parse_columns(struct json* columns_array, json_query_t* query)
 
    query->n_columns = pgexporter_json_array_length(columns_array);
 
-   query->columns = malloc(sizeof(json_column_t) * query->n_columns);
-   memset(query->columns, 0, sizeof(json_column_t) * query->n_columns);
+   if (query->n_columns > 0)
+   {
+      query->columns = calloc(query->n_columns, sizeof(json_column_t));
+      if (query->columns == NULL)
+      {
+         pgexporter_json_iterator_destroy(iter);
+         return 1;
+      }
+   }
 
    int column_idx = 0;
 
@@ -446,6 +454,7 @@ parse_columns(struct json* columns_array, json_query_t* query)
       if (!pgexporter_json_contains_key(column, "type"))
       {
          pgexporter_log_error("Missing required field: type");
+         pgexporter_json_iterator_destroy(iter);
          return 1;
       }
       current_column->type = strdup((char*)pgexporter_json_get(column, "type"));
@@ -493,8 +502,15 @@ parse_queries(struct json* queries_array, json_metric_t* metric)
 
    metric->n_queries = pgexporter_json_array_length(queries_array);
 
-   metric->queries = malloc(sizeof(json_query_t) * metric->n_queries);
-   memset(metric->queries, 0, sizeof(json_query_t) * metric->n_queries);
+   if (metric->n_queries > 0)
+   {
+      metric->queries = calloc(metric->n_queries, sizeof(json_query_t));
+      if (metric->queries == NULL)
+      {
+         pgexporter_json_iterator_destroy(iter);
+         return 1;
+      }
+   }
 
    int query_idx = 0;
 
@@ -507,6 +523,7 @@ parse_queries(struct json* queries_array, json_metric_t* metric)
       if (!pgexporter_json_contains_key(query, "query"))
       {
          pgexporter_log_error("Missing required field: query");
+         pgexporter_json_iterator_destroy(iter);
          return 1;
       }
       current_query->query = strdup((char*)pgexporter_json_get(query, "query"));
@@ -524,6 +541,7 @@ parse_queries(struct json* queries_array, json_metric_t* metric)
          if (parse_columns(columns, current_query))
          {
             pgexporter_log_error("Error parsing columns for query index %d", query_idx);
+            pgexporter_json_iterator_destroy(iter);
             return 1;
          }
       }
@@ -546,8 +564,15 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
 
    config->n_metrics = pgexporter_json_array_length(metrics_array);
 
-   config->metrics = malloc(sizeof(json_metric_t) * config->n_metrics);
-   memset(config->metrics, 0, sizeof(json_metric_t) * config->n_metrics);
+   if (config->n_metrics > 0)
+   {
+      config->metrics = calloc(config->n_metrics, sizeof(json_metric_t));
+      if (config->metrics == NULL)
+      {
+         pgexporter_json_iterator_destroy(iter);
+         return 1;
+      }
+   }
 
    int metric_idx = 0;
 
@@ -560,6 +585,7 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
           !pgexporter_json_contains_key(metric, "collector"))
       {
          pgexporter_log_error("Missing required fields: tag or collector");
+         pgexporter_json_iterator_destroy(iter);
          return 1;
       }
       current_metric->tag = strdup((char*)pgexporter_json_get(metric, "tag"));
@@ -627,6 +653,7 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
          if (parse_queries(queries, current_metric))
          {
             pgexporter_log_error("Error parsing queries for metric %d", metric_idx);
+            pgexporter_json_iterator_destroy(iter);
             return 1;
          }
       }
