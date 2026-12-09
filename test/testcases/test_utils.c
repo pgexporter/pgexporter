@@ -827,3 +827,35 @@ cleanup:
    free(empty_dir);
    MCTF_FINISH();
 }
+
+MCTF_TEST_NEGATIVE(test_utils_extract_username_database_bounds)
+{
+   unsigned char trailing_key[] = {0, 0, 0, 14, 0, 3, 0, 0, 'u', 's', 'e', 'r', 0, 0};
+   unsigned char value_as_key[] = {0, 0, 0, 23, 0, 3, 0, 0, 'u', 's', 'e', 'r', 0, 'd', 'a', 't', 'a', 'b', 'a', 's', 'e', 0, 0};
+   struct message msg = {0};
+   char* username = NULL;
+   char* database = NULL;
+   char* appname = NULL;
+
+   msg.data = trailing_key;
+   msg.length = sizeof(trailing_key);
+   MCTF_ASSERT(pgexporter_extract_username_database(&msg, &username, &database, &appname) != 0, cleanup,
+               "trailing key without value should fail");
+   MCTF_ASSERT_PTR_NULL(username, cleanup, "username must remain NULL on trailing key");
+   MCTF_ASSERT_PTR_NULL(database, cleanup, "database must remain NULL on trailing key");
+   MCTF_ASSERT_PTR_NULL(appname, cleanup, "appname must remain NULL on trailing key");
+
+   msg.data = value_as_key;
+   msg.length = sizeof(value_as_key);
+   MCTF_ASSERT_INT_EQ(pgexporter_extract_username_database(&msg, &username, &database, &appname), 0, cleanup,
+                      "username equal to 'database' should succeed");
+   MCTF_ASSERT_STR_EQ(username, "database", cleanup, "username mismatch");
+   MCTF_ASSERT_STR_EQ(database, "database", cleanup, "database should default to username");
+   MCTF_ASSERT_PTR_NULL(appname, cleanup, "appname should be NULL when omitted");
+
+cleanup:
+   free(username);
+   free(database);
+   free(appname);
+   MCTF_FINISH();
+}

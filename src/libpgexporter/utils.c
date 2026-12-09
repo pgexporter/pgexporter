@@ -137,10 +137,18 @@ pgexporter_extract_username_database(struct message* msg, char** username, char*
       }
    }
 
-   for (int i = 0; i < counter; i++)
+   for (int i = 0; i < counter; i += 2)
    {
+      if (i + 1 >= counter)
+      {
+         pgexporter_log_error("Startup message key '%s' missing value", array[i]);
+         goto error;
+      }
+
       if (!strcmp(array[i], "user"))
       {
+         free(un);
+         un = NULL;
          size = strlen(array[i + 1]) + 1;
          un = malloc(size);
          memset(un, 0, size);
@@ -150,6 +158,8 @@ pgexporter_extract_username_database(struct message* msg, char** username, char*
       }
       else if (!strcmp(array[i], "database"))
       {
+         free(db);
+         db = NULL;
          size = strlen(array[i + 1]) + 1;
          db = malloc(size);
          memset(db, 0, size);
@@ -159,6 +169,8 @@ pgexporter_extract_username_database(struct message* msg, char** username, char*
       }
       else if (!strcmp(array[i], "application_name"))
       {
+         free(an);
+         an = NULL;
          size = strlen(array[i + 1]) + 1;
          an = malloc(size);
          memset(an, 0, size);
