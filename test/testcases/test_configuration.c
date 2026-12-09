@@ -30,6 +30,7 @@
 #include <pgexporter.h>
 #include <configuration.h>
 #include <json.h>
+#include <json_configuration.h>
 #include <management.h>
 #include <network.h>
 #include <shmem.h>
@@ -41,9 +42,9 @@
 #include <mctf.h>
 
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
-#include <stdlib.h>
 
 MCTF_TEST(test_configuration_time_format_output)
 {
@@ -707,6 +708,53 @@ MCTF_TEST(test_configuration_internal_metrics_subscription)
    MCTF_ASSERT(found, cleanup, "pg_stat_subscription is missing from the internal metrics");
 
 cleanup:
+   pgexporter_test_config_restore();
+   MCTF_FINISH();
+}
+
+MCTF_TEST_NEGATIVE(test_configuration_json_parse_error_no_leak)
+{
+   struct configuration* config = (struct configuration*)shmem;
+   char tmp_path[] = "/tmp/pgexporter_json_leak_XXXXXX";
+   int fd = -1;
+   FILE* f = NULL;
+   int n = 0;
+   const char* payloads[] = {
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":[{\"type\":\"gauge\",\"name\":\"v\"}]}]},{\"tag\":\"m2\"}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{}]}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":[{}]}]}]}"};
+
+   MCTF_ASSERT_PTR_NONNULL(config, cleanup, "configuration is not initialized");
+   pgexporter_test_config_save();
+
+   fd = mkstemp(tmp_path);
+   MCTF_ASSERT(fd >= 0, cleanup, "mkstemp failed");
+   close(fd);
+   fd = -1;
+
+   for (size_t i = 0; i < sizeof(payloads) / sizeof(payloads[0]); i++)
+   {
+      f = fopen(tmp_path, "w");
+      MCTF_ASSERT_PTR_NONNULL(f, cleanup, "fopen failed");
+      fputs(payloads[i], f);
+      fclose(f);
+      f = NULL;
+
+      n = 0;
+      MCTF_ASSERT_INT_EQ(pgexporter_read_json(config, config->prometheus, 0, tmp_path, &n), 1, cleanup,
+                         "invalid JSON metrics config %zu must fail cleanly", i);
+   }
+
+cleanup:
+   if (f != NULL)
+   {
+      fclose(f);
+   }
+   if (fd >= 0)
+   {
+      close(fd);
+   }
+   unlink(tmp_path);
    pgexporter_test_config_restore();
    MCTF_FINISH();
 }
