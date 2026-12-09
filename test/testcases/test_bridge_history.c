@@ -27,6 +27,7 @@
  */
 
 #include <pgexporter.h>
+#include <art.h>
 #include <bridge_history.h>
 #include <configuration.h>
 #include <history.h>
@@ -459,5 +460,98 @@ cleanup:
    {
       pgexporter_history_release_slot(local);
    }
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_bridge_parse_crlf_and_blank_lines)
+{
+   struct configuration* config = (struct configuration*)shmem;
+   struct prometheus_bridge* bridge = NULL;
+   struct sockaddr_in addr;
+   socklen_t addr_len = sizeof(addr);
+   int listen_fd = -1;
+   pid_t pid = -1;
+   int status = 0;
+   const char* body =
+      "# HELP m_one first metric\r\n"
+      "# TYPE m_one counter\r\n"
+      "m_one 1\r\n"
+      "\r\n"
+      "# HELP m_two second metric\r\n"
+      "# TYPE m_two gauge\r\n"
+      "m_two 2\r\n";
+
+   MCTF_ASSERT_PTR_NONNULL(config, cleanup, "configuration is not initialized");
+   pgexporter_test_config_save();
+
+   listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+   MCTF_ASSERT(listen_fd >= 0, cleanup, "socket failed");
+
+   memset(&addr, 0, sizeof(addr));
+   addr.sin_family = AF_INET;
+   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+   addr.sin_port = 0;
+
+   MCTF_ASSERT_INT_EQ(bind(listen_fd, (struct sockaddr*)&addr, sizeof(addr)), 0, cleanup, "bind failed");
+   MCTF_ASSERT_INT_EQ(listen(listen_fd, 1), 0, cleanup, "listen failed");
+   MCTF_ASSERT_INT_EQ(getsockname(listen_fd, (struct sockaddr*)&addr, &addr_len), 0, cleanup, "getsockname failed");
+
+   pgexporter_snprintf(config->endpoints[0].host, sizeof(config->endpoints[0].host), "127.0.0.1");
+   config->endpoints[0].port = ntohs(addr.sin_port);
+   config->endpoints[0].tls = false;
+
+   pid = fork();
+   MCTF_ASSERT(pid >= 0, cleanup, "fork failed");
+
+   if (pid == 0)
+   {
+      int client_fd = accept(listen_fd, NULL, NULL);
+      close(listen_fd);
+      if (client_fd >= 0)
+      {
+         char req[512];
+         char resp[1024];
+         int n;
+         ssize_t r = read(client_fd, req, sizeof(req));
+         (void)r;
+         n = snprintf(resp, sizeof(resp),
+                      "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                      strlen(body), body);
+         if (n > 0)
+         {
+            ssize_t w = write(client_fd, resp, (size_t)n);
+            (void)w;
+         }
+         close(client_fd);
+      }
+      _exit(0);
+   }
+
+   close(listen_fd);
+   listen_fd = -1;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_prometheus_client_create_bridge(&bridge), 0, cleanup,
+                      "create_bridge failed");
+   MCTF_ASSERT_INT_EQ(pgexporter_prometheus_client_get(0, bridge), 0, cleanup,
+                      "prometheus_client_get should handle CRLF blank lines cleanly");
+   MCTF_ASSERT(pgexporter_art_contains_key(bridge->metrics, "m_one"), cleanup, "m_one should be present");
+   MCTF_ASSERT_INT_EQ((int)((struct prometheus_metric*)pgexporter_art_search(bridge->metrics, "m_one"))->definitions->size, 1, cleanup, "m_one should have 1 sample definition");
+   MCTF_ASSERT(pgexporter_art_contains_key(bridge->metrics, "m_two"), cleanup, "m_two should be present");
+   MCTF_ASSERT_INT_EQ((int)((struct prometheus_metric*)pgexporter_art_search(bridge->metrics, "m_two"))->definitions->size, 1, cleanup, "m_two should have 1 sample definition");
+
+   MCTF_ASSERT_INT_EQ(waitpid(pid, &status, 0), pid, cleanup, "waitpid failed");
+   pid = -1;
+
+cleanup:
+   if (pid > 0)
+   {
+      waitpid(pid, &status, 0);
+   }
+   if (listen_fd >= 0)
+   {
+      close(listen_fd);
+   }
+   pgexporter_prometheus_client_destroy_bridge(bridge);
+   pgexporter_test_config_restore();
    MCTF_FINISH();
 }

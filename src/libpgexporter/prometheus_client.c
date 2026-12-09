@@ -339,6 +339,11 @@ metric_set_help(struct prometheus_metric* metric, char* help)
 static int
 metric_set_type(struct prometheus_metric* metric, char* type)
 {
+   if (metric == NULL || type == NULL)
+   {
+      return 1;
+   }
+
    if (metric->type != NULL)
    {
       free(metric->type);
@@ -727,7 +732,7 @@ add_line(struct prometheus_metric* metric, char* line, int endpoint, time_t time
 
    config = (struct configuration*)shmem;
 
-   if (line == NULL)
+   if (metric == NULL || line == NULL)
    {
       goto error;
    }
@@ -984,22 +989,16 @@ parse_body_to_bridge(int endpoint, time_t timestamp, char* body, struct promethe
    char name[MISC_LENGTH] = {0};
    char help[MAX_PATH] = {0};
    char type[MISC_LENGTH] = {0};
-   struct value_config vc = {.destroy_data = &prometheus_metric_destroy_cb,
-                             .to_string = &prometheus_metric_string_cb};
    struct prometheus_metric* metric = NULL;
 
    line = strtok_r(body, "\n", &saveptr); /* We ideally should not care if body is modified. */
 
    while (line != NULL)
    {
-      if ((!strcmp(line, "") || !strcmp(line, "\r")) &&
-          metric != NULL && metric->definitions->size > 0) /* Basically empty strings, empty lines, or empty Windows lines. */
+      if (!strcmp(line, "") || !strcmp(line, "\r")) /* Basically empty strings, empty lines, or empty Windows lines. */
       {
          /* Previous metric is over. */
-         pgexporter_art_insert_with_config(bridge->metrics, (char*)metric->name, (uintptr_t)metric, &vc);
-
          metric = NULL;
-         continue;
       }
       else if (line[0] == '#')
       {
@@ -1014,7 +1013,10 @@ parse_body_to_bridge(int endpoint, time_t timestamp, char* body, struct promethe
          {
             sscanf(rest + 4, "%127s %1021[^\n]", name, help);
 
-            metric_find_create(bridge, name, &metric);
+            if (metric_find_create(bridge, name, &metric))
+            {
+               goto error;
+            }
 
             metric_set_name(metric, name);
             metric_set_help(metric, help);
@@ -1022,6 +1024,13 @@ parse_body_to_bridge(int endpoint, time_t timestamp, char* body, struct promethe
          else if (!strncmp(rest, "TYPE", 4))
          {
             sscanf(rest + 4, "%127s %127[^\n]", name, type);
+            if (metric == NULL || strcmp(metric->name, name) != 0)
+            {
+               if (metric_find_create(bridge, name, &metric))
+               {
+                  goto error;
+               }
+            }
             metric_set_type(metric, type);
          }
          else
@@ -1030,9 +1039,13 @@ parse_body_to_bridge(int endpoint, time_t timestamp, char* body, struct promethe
             goto error;
          }
       }
-      else
+      else if (metric != NULL)
       {
          add_line(metric, line, endpoint, timestamp);
+      }
+      else
+      {
+         pgexporter_log_debug("Skipping sample line without preceding metric metadata: %s", line);
       }
 
       line = strtok_r(NULL, "\n", &saveptr);
