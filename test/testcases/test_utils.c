@@ -28,6 +28,7 @@
  */
 #include <pgexporter.h>
 #include <lz4_compression.h>
+#include <management.h>
 #include <mctf.h>
 #include <utils.h>
 
@@ -38,6 +39,7 @@
 #include <shmem.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 MCTF_MODULE_SETUP(utils)
@@ -806,5 +808,66 @@ MCTF_TEST_NEGATIVE(test_lz4d_invalid_inputs)
    MCTF_ASSERT_PTR_NULL(output, cleanup, "output must be reset to NULL on decompress failure");
 
 cleanup:
+   MCTF_FINISH();
+}
+
+MCTF_TEST_NEGATIVE(test_management_read_json_bounds)
+{
+   int sv[2] = {-1, -1};
+   uint8_t compression = 0;
+   uint8_t encryption = 0;
+   struct json* json = NULL;
+   unsigned char wrap_payload[8] = {
+      MANAGEMENT_COMPRESSION_NONE,
+      MANAGEMENT_ENCRYPTION_NONE,
+      0xFF, 0xFF, 0xFF, 0xFF,
+      '{', '}'};
+   unsigned char oversize_payload[8] = {
+      MANAGEMENT_COMPRESSION_NONE,
+      MANAGEMENT_ENCRYPTION_NONE,
+      0xFE, 0xFF, 0xFF, 0xFF,
+      '{', '}'};
+   unsigned char empty_comp_payload[6] = {
+      MANAGEMENT_COMPRESSION_GZIP,
+      MANAGEMENT_ENCRYPTION_NONE,
+      0x00, 0x00, 0x00, 0x00};
+
+   MCTF_ASSERT(pgexporter_management_read_json(NULL, -1, NULL, NULL, NULL) != 0, cleanup, "NULL json pointer must fail");
+
+   MCTF_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0, cleanup, "socketpair failed");
+   MCTF_ASSERT(write(sv[1], wrap_payload, sizeof(wrap_payload)) == (ssize_t)sizeof(wrap_payload), cleanup, "write wrap_payload failed");
+   MCTF_ASSERT(pgexporter_management_read_json(NULL, sv[0], &compression, &encryption, &json) != 0, cleanup, "UINT32_MAX string length must fail");
+   MCTF_ASSERT_PTR_NULL(json, cleanup, "json must remain NULL on UINT32_MAX length error");
+
+   close(sv[0]);
+   close(sv[1]);
+   sv[0] = -1;
+   sv[1] = -1;
+
+   MCTF_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0, cleanup, "oversize socketpair failed");
+   MCTF_ASSERT(write(sv[1], oversize_payload, sizeof(oversize_payload)) == (ssize_t)sizeof(oversize_payload), cleanup, "write oversize_payload failed");
+   MCTF_ASSERT(pgexporter_management_read_json(NULL, sv[0], &compression, &encryption, &json) != 0, cleanup, "oversized string length must fail");
+   MCTF_ASSERT_PTR_NULL(json, cleanup, "json must remain NULL on oversized length error");
+
+   close(sv[0]);
+   close(sv[1]);
+   sv[0] = -1;
+   sv[1] = -1;
+
+   MCTF_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0, cleanup, "second socketpair failed");
+   MCTF_ASSERT(write(sv[1], empty_comp_payload, sizeof(empty_comp_payload)) == (ssize_t)sizeof(empty_comp_payload), cleanup, "write empty_comp_payload failed");
+   MCTF_ASSERT(pgexporter_management_read_json(NULL, sv[0], &compression, &encryption, &json) != 0, cleanup, "empty compressed payload must fail");
+   MCTF_ASSERT_PTR_NULL(json, cleanup, "json must remain NULL on empty compressed payload");
+
+cleanup:
+   if (sv[0] >= 0)
+   {
+      close(sv[0]);
+   }
+   if (sv[1] >= 0)
+   {
+      close(sv[1]);
+   }
+   pgexporter_json_destroy(json);
    MCTF_FINISH();
 }
