@@ -29,6 +29,8 @@
 
 #include <pgexporter.h>
 #include <configuration.h>
+#include <ext_query_alts.h>
+#include <extension.h>
 #include <json.h>
 #include <json_configuration.h>
 #include <management.h>
@@ -756,5 +758,87 @@ cleanup:
    }
    unlink(tmp_path);
    pgexporter_test_config_restore();
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_configuration_extension_pg_stat_statements)
+{
+   void* local_shmem = NULL;
+   struct configuration* config = NULL;
+   const char* ext_dirs[] = {"extensions", "../extensions", "../../extensions"};
+   const char* ext_dir = NULL;
+   struct version v1_8 = {0};
+   struct version v1_10 = {0};
+   struct version v1_11 = {0};
+   bool found_io_timing = false;
+   bool found_detailed_io_timing = false;
+
+   for (size_t i = 0; i < sizeof(ext_dirs) / sizeof(ext_dirs[0]); i++)
+   {
+      char probe[MAX_PATH];
+      pgexporter_snprintf(probe, sizeof(probe), "%s/pg_stat_statements.yaml", ext_dirs[i]);
+      if (access(probe, R_OK) == 0)
+      {
+         ext_dir = ext_dirs[i];
+         break;
+      }
+   }
+
+   MCTF_ASSERT_PTR_NONNULL(ext_dir, cleanup, "extensions/pg_stat_statements.yaml not found");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_create_shared_memory(sizeof(struct configuration), HUGEPAGE_OFF, &local_shmem), 0,
+                      cleanup, "failed to create shared memory for extension test");
+   MCTF_ASSERT_PTR_NONNULL(local_shmem, cleanup, "shared memory pointer is NULL");
+
+   pgexporter_init_configuration(local_shmem);
+   config = (struct configuration*)local_shmem;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_load_single_extension_yaml((char*)ext_dir, "pg_stat_statements", config), 0,
+                      cleanup, "failed to load pg_stat_statements extension YAML");
+   MCTF_ASSERT_INT_EQ(config->number_of_extensions, 1, cleanup, "expected 1 loaded extension");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_parse_extension_version("1.8", &v1_8), 0, cleanup, "failed to parse 1.8");
+   MCTF_ASSERT_INT_EQ(pgexporter_parse_extension_version("1.10", &v1_10), 0, cleanup, "failed to parse 1.10");
+   MCTF_ASSERT_INT_EQ(pgexporter_parse_extension_version("1.11", &v1_11), 0, cleanup, "failed to parse 1.11");
+
+   for (int i = 0; i < config->extensions[0].number_of_metrics; i++)
+   {
+      struct prometheus* prom = &config->extensions[0].metrics[i];
+      if (!strcmp(prom->tag, "pg_stat_statements_io_timing"))
+      {
+         struct ext_query_alts* q18 = pgexporter_get_extension_query_alt(prom->ext_root, &v1_8);
+         struct ext_query_alts* q111 = pgexporter_get_extension_query_alt(prom->ext_root, &v1_11);
+
+         found_io_timing = true;
+         MCTF_ASSERT_PTR_NONNULL(q18, cleanup, "io_timing missing for 1.8");
+         MCTF_ASSERT_PTR_NONNULL(q111, cleanup, "io_timing missing for 1.11");
+         MCTF_ASSERT_INT_EQ(q18->node.n_columns, 5, cleanup, "io_timing 1.8 must define 5 columns");
+         MCTF_ASSERT_INT_EQ(q111->node.n_columns, 5, cleanup, "io_timing 1.11 must define 5 columns");
+      }
+      else if (!strcmp(prom->tag, "pg_stat_statements_detailed_io_timing"))
+      {
+         struct ext_query_alts* q110 = pgexporter_get_extension_query_alt(prom->ext_root, &v1_10);
+         struct ext_query_alts* q111 = pgexporter_get_extension_query_alt(prom->ext_root, &v1_11);
+
+         found_detailed_io_timing = true;
+         MCTF_ASSERT_PTR_NONNULL(q110, cleanup, "detailed_io_timing missing for 1.10");
+         MCTF_ASSERT_PTR_NONNULL(q111, cleanup, "detailed_io_timing missing for 1.11");
+         MCTF_ASSERT_INT_EQ(q110->node.n_columns, 7, cleanup, "detailed_io_timing 1.10 must define 7 columns");
+         MCTF_ASSERT_INT_EQ(q111->node.n_columns, 7, cleanup, "detailed_io_timing 1.11 must define 7 columns");
+      }
+   }
+
+   MCTF_ASSERT(found_io_timing, cleanup, "pg_stat_statements_io_timing not found");
+   MCTF_ASSERT(found_detailed_io_timing, cleanup, "pg_stat_statements_detailed_io_timing not found");
+
+cleanup:
+   if (config != NULL)
+   {
+      pgexporter_free_extension_query_alts(config);
+   }
+   if (local_shmem != NULL)
+   {
+      pgexporter_destroy_shared_memory(local_shmem, sizeof(struct configuration));
+   }
    MCTF_FINISH();
 }

@@ -1520,11 +1520,7 @@ extension_metrics(prometheus_metrics_container_t* container)
                memset(ext_temp, 0, sizeof(query_list_t));
             }
 
-            char** names = malloc(query_alt->node.n_columns * sizeof(char*));
-            for (int j = 0; j < query_alt->node.n_columns; j++)
-            {
-               names[j] = query_alt->node.columns[j].name;
-            }
+            char** names = pgexporter_alloc_column_names(&query_alt->node);
             memcpy(ext_temp->tag, prom->tag, PROMETHEUS_LENGTH);
             ext_temp->query_alt = (struct pg_query_alts*)query_alt;
 
@@ -1705,11 +1701,7 @@ custom_metrics(prometheus_metrics_container_t* container)
             }
 
             /* Names */
-            char** names = malloc(query_alt->node.n_columns * sizeof(char*));
-            for (int j = 0; j < query_alt->node.n_columns; j++)
-            {
-               names[j] = query_alt->node.columns[j].name;
-            }
+            char** names = pgexporter_alloc_column_names(&query_alt->node);
             memcpy(temp->tag, prom->tag, PROMETHEUS_LENGTH);
             temp->query_alt = query_alt;
 
@@ -1838,6 +1830,30 @@ custom_metrics(prometheus_metrics_container_t* container)
       free(last);
    }
    q_list = NULL;
+}
+
+char**
+pgexporter_alloc_column_names(struct query_alts_base* node)
+{
+   char** names = NULL;
+
+   if (node == NULL || node->is_histogram || node->n_columns <= 0)
+   {
+      return NULL;
+   }
+
+   names = malloc(node->n_columns * sizeof(char*));
+   if (names == NULL)
+   {
+      return NULL;
+   }
+
+   for (int j = 0; j < node->n_columns; j++)
+   {
+      names[j] = node->columns[j].name;
+   }
+
+   return names;
 }
 
 static int

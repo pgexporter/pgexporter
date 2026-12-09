@@ -184,6 +184,19 @@ metrics:
     queries:
       - query: SELECT current_database() as database, queryid, blk_read_time, blk_write_time, query FROM pg_stat_statements WHERE blk_read_time + blk_write_time > 0 ORDER BY (blk_read_time + blk_write_time) DESC LIMIT 10;
         version: "1.8"
+        columns:
+          - name: database
+            type: label
+          - name: queryid
+            type: label
+          - name: blk_read_time
+            type: gauge
+            description: Time spent reading blocks in milliseconds
+          - name: blk_write_time
+            type: gauge
+            description: Time spent writing blocks in milliseconds
+          - name: query
+            type: label
       - query: SELECT current_database() as database, queryid, shared_blk_read_time AS blk_read_time, shared_blk_write_time AS blk_write_time, query FROM pg_stat_statements WHERE shared_blk_read_time + shared_blk_write_time > 0 ORDER BY (shared_blk_read_time + shared_blk_write_time) DESC LIMIT 10;
         version: "1.11"
         columns:
@@ -304,6 +317,25 @@ metrics:
     queries:
       - query: SELECT current_database() as database, queryid, blk_read_time, blk_write_time, temp_blk_read_time, temp_blk_write_time, query FROM pg_stat_statements WHERE blk_read_time + blk_write_time + temp_blk_read_time + temp_blk_write_time > 0 ORDER BY (blk_read_time + blk_write_time + temp_blk_read_time + temp_blk_write_time) DESC LIMIT 10;
         version: "1.10"
+        columns:
+          - name: database
+            type: label
+          - name: queryid
+            type: label
+          - name: blk_read_time
+            type: gauge
+            description: Time spent reading blocks in milliseconds
+          - name: blk_write_time
+            type: gauge
+            description: Time spent writing blocks in milliseconds
+          - name: temp_blk_read_time
+            type: gauge
+            description: Time spent reading temp blocks in milliseconds
+          - name: temp_blk_write_time
+            type: gauge
+            description: Time spent writing temp blocks in milliseconds
+          - name: query
+            type: label
       - query: SELECT current_database() as database, queryid, shared_blk_read_time AS blk_read_time, shared_blk_write_time AS blk_write_time, temp_blk_read_time, temp_blk_write_time, query FROM pg_stat_statements WHERE shared_blk_read_time + shared_blk_write_time + temp_blk_read_time + temp_blk_write_time > 0 ORDER BY (shared_blk_read_time + shared_blk_write_time + temp_blk_read_time + temp_blk_write_time) DESC LIMIT 10;
         version: "1.11"
         columns:
