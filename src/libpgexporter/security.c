@@ -1301,6 +1301,11 @@ server_password(char* username, char* password, SSL* ssl, int server_fd)
    auth_index++;
 
    status = pgexporter_read_block_message(ssl, server_fd, &auth_msg);
+   if (status != MESSAGE_STATUS_OK)
+   {
+      goto error;
+   }
+
    if (auth_msg->length > SECURITY_BUFFER_SIZE)
    {
       pgexporter_log_message(auth_msg);
