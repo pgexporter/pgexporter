@@ -72,6 +72,44 @@ jobs:
       matrix:
         compiler: [gcc, clang]
         build_type: [Debug, Release]
+        pg_version: [15, 16, 17, 18, 19]
+        exclude:
+          - pg_version: 15
+            compiler: gcc
+            build_type: Debug
+          - pg_version: 15
+            compiler: gcc
+            build_type: Release
+          - pg_version: 15
+            compiler: clang
+            build_type: Release
+          - pg_version: 16
+            compiler: gcc
+            build_type: Debug
+          - pg_version: 16
+            compiler: gcc
+            build_type: Release
+          - pg_version: 16
+            compiler: clang
+            build_type: Release
+          - pg_version: 17
+            compiler: gcc
+            build_type: Debug
+          - pg_version: 17
+            compiler: gcc
+            build_type: Release
+          - pg_version: 17
+            compiler: clang
+            build_type: Release
+          - pg_version: 18
+            compiler: gcc
+            build_type: Debug
+          - pg_version: 18
+            compiler: gcc
+            build_type: Release
+          - pg_version: 18
+            compiler: clang
+            build_type: Release
       fail-fast: false
 
     steps:
@@ -98,15 +136,15 @@ jobs:
       - name: Mark workspace as safe for git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Install PostgreSQL 17
+      - name: Install PostgreSQL v${{ matrix.pg_version }}
         run: |
           dnf install -y https://download.postgresql.org/pub/repos/yum/reporpms/EL-10-x86_64/pgdg-redhat-repo-latest.noarch.rpm
           dnf -qy module disable postgresql 2>/dev/null || true
-          dnf install -y postgresql17 postgresql17-server postgresql17-contrib postgresql17-libs
+          dnf install -y postgresql${{ matrix.pg_version }} postgresql${{ matrix.pg_version }}-server postgresql${{ matrix.pg_version }}-contrib postgresql${{ matrix.pg_version }}-libs
 
       - name: Set Env Path Variable
         run: |
-          echo "PATH=/usr/pgsql-17/bin:$PATH" >> $GITHUB_ENV
+          echo "PATH=/usr/pgsql-${{ matrix.pg_version }}/bin:$PATH" >> $GITHUB_ENV
           echo $PATH
 
       - name: Build Project
@@ -135,9 +173,9 @@ jobs:
       - name: Run Tests
         run: |
           if [ "${{ matrix.compiler }}" = "clang" ] && [ "${{ matrix.build_type }}" = "Debug" ]; then
-            su - runner -c "cd $GITHUB_WORKSPACE && export PATH=/usr/pgsql-17/bin:\$PATH && export LLVM_PROFILE_FILE='/tmp/pgexporter-test/coverage/code-%p.profraw' && bash ./test/check.sh ci"
+            su - runner -c "cd $GITHUB_WORKSPACE && export TEST_PG_VERSION=${{ matrix.pg_version }} && export PATH=/usr/pgsql-${{ matrix.pg_version }}/bin:\$PATH && export LLVM_PROFILE_FILE='/tmp/pgexporter-test/coverage/code-%p.profraw' && bash ./test/check.sh ci"
           elif [ "${{ matrix.build_type }}" = "Debug" ]; then
-            su - runner -c "cd $GITHUB_WORKSPACE && export PATH=/usr/pgsql-17/bin:\$PATH && bash ./test/check.sh ci"
+            su - runner -c "cd $GITHUB_WORKSPACE && export TEST_PG_VERSION=${{ matrix.pg_version }} && export PATH=/usr/pgsql-${{ matrix.pg_version }}/bin:\$PATH && bash ./test/check.sh ci"
           fi
 
       - name: Report coverage summary
@@ -153,7 +191,7 @@ jobs:
         if: matrix.compiler == 'clang' && matrix.build_type == 'Debug'
         uses: actions/upload-artifact@v5
         with:
-          name: coverage-reports-${{ matrix.compiler }}-${{ matrix.build_type }}
+          name: coverage-reports-${{ matrix.compiler }}-${{ matrix.build_type }}-${{ matrix.pg_version }}
           path: /tmp/pgexporter-test/coverage
           retention-days: 90
 
@@ -161,7 +199,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: logs-${{ matrix.compiler }}-${{ matrix.build_type }}
+          name: logs-${{ matrix.compiler }}-${{ matrix.build_type }}-${{ matrix.pg_version }}
           path: /tmp/pgexporter-test/log
           retention-days: 90
 
@@ -171,7 +209,7 @@ jobs:
     env:
       PGEXPORTER_ROOT: ${{ github.workspace }}
       BUILD_DIR: ${{ github.workspace }}/build
-      POSTGRESQL_VERSION: "@17"
+      POSTGRESQL_VERSION: "@19"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6

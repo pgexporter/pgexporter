@@ -1135,13 +1135,23 @@ validate_metrics_response(char* response_body, const char* metric_pattern)
       mctf_errmsg = strdup("Failed to find PostgreSQL version metric");
       return -1;
    }
-   if (postgresql_version != 17)
+   int expected_version = 19;
+   char* env_pg_version = getenv("TEST_PG_VERSION");
+   if (env_pg_version != NULL && env_pg_version[0] != '\0')
+   {
+      int parsed = atoi(env_pg_version);
+      if (parsed > 0)
+      {
+         expected_version = parsed;
+      }
+   }
+   if (postgresql_version != expected_version)
    {
       if (mctf_errmsg)
          free(mctf_errmsg);
       mctf_errmsg = malloc(64);
       if (mctf_errmsg)
-         snprintf(mctf_errmsg, 64, "Expected PostgreSQL version 17, got %d", postgresql_version);
+         snprintf(mctf_errmsg, 64, "Expected PostgreSQL version %d, got %d", expected_version, postgresql_version);
       return -1;
    }
    return 0;

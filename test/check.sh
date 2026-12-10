@@ -29,14 +29,22 @@
 set -eo pipefail
 
 # Variables
-IMAGE_NAME="pgexporter-test-postgresql17-rocky10"
-CONTAINER_NAME="pgexporter-test-postgresql17"
+PG_VERSION="${TEST_PG_VERSION:-19}"
+export TEST_PG_VERSION="$PG_VERSION"
+IMAGE_NAME="pgexporter-test-postgresql${PG_VERSION}-rocky10"
+CONTAINER_NAME="pgexporter-test-postgresql${PG_VERSION}"
 
 SCRIPT_DIR="$(realpath "$(dirname "${BASH_SOURCE[0]}")")"
 PROJECT_DIRECTORY=$(realpath "$SCRIPT_DIR/..")
 EXECUTABLE_DIRECTORY=$PROJECT_DIRECTORY/build/src
 TEST_DIRECTORY=$PROJECT_DIRECTORY/build/test
-TEST_PG17_DIRECTORY=$PROJECT_DIRECTORY/test/postgresql/src/postgresql17
+TEST_PG_DIRECTORY="$PROJECT_DIRECTORY/test/postgresql/src/postgresql${PG_VERSION}"
+
+if [[ ! "$PG_VERSION" =~ ^[0-9]+$ ]] || [[ ! -d "$TEST_PG_DIRECTORY" ]]; then
+  echo "TEST_PG_VERSION=$PG_VERSION has no test image in test/postgresql/src/"
+  echo "Available versions: $(ls -d "$PROJECT_DIRECTORY"/test/postgresql/src/postgresql* | sed 's/.*postgresql//' | sort -n | tr '\n' ' ')"
+  exit 1
+fi
 
 PGEXPORTER_ROOT_DIR="/tmp/pgexporter-test"
 BASE_DIR="$PGEXPORTER_ROOT_DIR/base"
@@ -169,7 +177,7 @@ cleanup() {
    fi
 
    if [[ $MODE != "ci" ]]; then
-     echo "Removing postgres 17 container"
+     echo "Removing postgres $PG_VERSION container"
      remove_postgresql_container
    fi
 
@@ -180,9 +188,9 @@ cleanup() {
 }
 
 build_postgresql_image() {
-  echo "Building the PostgreSQL 17 image $IMAGE_NAME"
+  echo "Building the PostgreSQL $PG_VERSION image $IMAGE_NAME"
   CUR_DIR=$(pwd)
-  cd $TEST_PG17_DIRECTORY
+  cd $TEST_PG_DIRECTORY
   set +e
   make clean
   set -e
@@ -192,9 +200,9 @@ build_postgresql_image() {
 
 cleanup_postgresql_image() {
   set +e
-  echo "Cleanup of the PostgreSQL 17 image $IMAGE_NAME"
+  echo "Cleanup of the PostgreSQL $PG_VERSION image $IMAGE_NAME"
   CUR_DIR=$(pwd)
-  cd $TEST_PG17_DIRECTORY
+  cd $TEST_PG_DIRECTORY
   make clean
   cd $CUR_DIR
   set -e
@@ -224,20 +232,20 @@ start_postgresql_container() {
   -e PG_LOG_LEVEL=debug5 \
   $ACTUAL_IMAGE
 
-  echo "Checking PostgreSQL 17 container readiness"
+  echo "Checking PostgreSQL $PG_VERSION container readiness"
   sleep 3
-  if $CONTAINER_ENGINE exec $CONTAINER_NAME /usr/pgsql-17/bin/pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
-    echo "PostgreSQL 17 is ready!"
+  if $CONTAINER_ENGINE exec $CONTAINER_NAME /usr/pgsql-$PG_VERSION/bin/pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
+    echo "PostgreSQL $PG_VERSION is ready!"
   else
     echo "Wait for 10 seconds and retry"
     sleep 10
-    if $CONTAINER_ENGINE exec $CONTAINER_NAME /usr/pgsql-17/bin/pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
-      echo "PostgreSQL 17 is ready!"
+    if $CONTAINER_ENGINE exec $CONTAINER_NAME /usr/pgsql-$PG_VERSION/bin/pg_isready -h localhost -p 5432 >/dev/null 2>&1; then
+      echo "PostgreSQL $PG_VERSION is ready!"
     else
       echo "Printing container logs..."
       $CONTAINER_ENGINE logs $CONTAINER_NAME
       echo ""
-      echo "PostgreSQL 17 is not ready, exiting"
+      echo "PostgreSQL $PG_VERSION is not ready, exiting"
       cleanup_postgresql_image
       exit 1
     fi
@@ -269,7 +277,7 @@ find_free_port() {
 start_local_postgresql() {
   local pg_log_file="$PG_LOG_DIR/logfile"
 
-  echo "Initializing local PostgreSQL 17 cluster"
+  echo "Initializing local PostgreSQL $PG_VERSION cluster"
   rm -Rf "$PGDATA_DIR"
   mkdir -p "$PGDATA_DIR"
 
@@ -293,16 +301,16 @@ start_local_postgresql() {
 
   touch "$pg_log_file"
 
-  echo "Starting local PostgreSQL 17"
+  echo "Starting local PostgreSQL $PG_VERSION"
   pg_ctl -D "$PGDATA_DIR" -l "$pg_log_file" start >/dev/null
 
   for i in {1..10}; do
     if pg_isready -h localhost -p "$PORT" >/dev/null 2>&1; then
-      echo "Local PostgreSQL 17 is ready!"
+      echo "Local PostgreSQL $PG_VERSION is ready!"
       break
     fi
     if [[ $i -eq 10 ]]; then
-      echo "PostgreSQL 17 is not ready, printing logs"
+      echo "PostgreSQL $PG_VERSION is not ready, printing logs"
       cat "$pg_log_file"
       exit 1
     fi
@@ -350,6 +358,9 @@ EOF
 }
 
 export_pgexporter_test_variables() {
+  echo "export TEST_PG_VERSION=$PG_VERSION"
+  export TEST_PG_VERSION=$PG_VERSION
+
   echo "export PGEXPORTER_TEST_BASE_DIR=$BASE_DIR"
   export PGEXPORTER_TEST_BASE_DIR=$BASE_DIR
 
@@ -361,6 +372,7 @@ export_pgexporter_test_variables() {
 }
 
 unset_pgexporter_test_variables() {
+  unset TEST_PG_VERSION
   unset PGEXPORTER_TEST_BASE_DIR
   unset PGEXPORTER_TEST_CONF
   unset PGEXPORTER_TEST_USER_CONF
@@ -458,6 +470,7 @@ usage() {
    echo "Options (run tests with optional filter; default is full suite):"
    echo " -t, --test NAME     Run only tests matching NAME"
    echo " -m, --module NAME   Run all tests in module NAME"
+   echo "Note: TEST_PG_VERSION selects the PostgreSQL version (15, 16, 17, 18 or 19; default 19)"
    echo "Examples:"
    echo "  $0                  Run full test suite"
    echo "  $0 build            Set up environment only; then run e.g. $0 -t test_cli_ping"
@@ -494,6 +507,9 @@ need_build() {
        ! $CONTAINER_ENGINE image inspect "localhost/$IMAGE_NAME" >/dev/null 2>&1; then
       return 1
     fi
+    if ! $CONTAINER_ENGINE ps --format '{{.Names}}' 2>/dev/null | grep -qx "$CONTAINER_NAME"; then
+      return 1
+    fi
   fi
   if [[ ! -d "$PGEXPORTER_ROOT_DIR" ]] || [[ ! -f "$CONFIGURATION_DIRECTORY/pgexporter.conf" ]]; then
     return 1
@@ -508,14 +524,14 @@ do_setup() {
   mkdir -p "$PGEXPORTER_ROOT_DIR"
   mkdir -p "$LOG_DIR" "$PG_LOG_DIR" "$COVERAGE_DIR" "$BASE_DIR"
   mkdir -p "$CONFIGURATION_DIRECTORY" "$PGCONF_DIRECTORY"
-  cp -R $TEST_PG17_DIRECTORY/conf/* $PGCONF_DIRECTORY/
+  cp -R $TEST_PG_DIRECTORY/conf/* $PGCONF_DIRECTORY/
   mkdir -p "$BASE_DIR/test/conf"
   cp -R "$PROJECT_DIRECTORY/test/conf/"* "$BASE_DIR/test/conf/"
   chmod -R 777 $PG_LOG_DIR
   chmod -R 777 $PGCONF_DIRECTORY
 
   if [[ $MODE != "ci" ]]; then
-    echo "Building PostgreSQL 17 image if necessary"
+    echo "Building PostgreSQL $PG_VERSION image if necessary"
     if $CONTAINER_ENGINE image inspect "$IMAGE_NAME" >/dev/null 2>&1 || \
        $CONTAINER_ENGINE image inspect "localhost/$IMAGE_NAME" >/dev/null 2>&1; then
       echo "Image $IMAGE_NAME exists, skip building"
@@ -545,10 +561,10 @@ do_setup() {
   fi
 
   if [[ $MODE == "ci" ]]; then
-    echo "Start local PostgreSQL 17"
+    echo "Start local PostgreSQL $PG_VERSION"
     start_local_postgresql
   else
-    echo "Start PostgreSQL 17 container"
+    echo "Start PostgreSQL $PG_VERSION container"
     start_postgresql_container
   fi
 
