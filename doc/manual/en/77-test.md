@@ -9,9 +9,11 @@ separately. The script currently only works on Linux system (we recommend Fedora
 
 **Running Tests**
 
-To run the tests, simply run `<PATH_TO_PGEXPORTER>/pgexporter/test/check.sh`. The script will build a PostgreSQL 17 image the first time you run it,
+To run the tests, simply run `<PATH_TO_PGEXPORTER>/pgexporter/test/check.sh`. The script will build a PostgreSQL image (default PostgreSQL 19) the first time you run it,
 and start a docker/podman container using the image (so make sure you at least have one of them installed and have the corresponding container engine started).
 The containerized postgres server will have a `pgexporter` user with the `pg_monitor` role granted, and the `pg_stat_statements` extension enabled.
+
+- **PostgreSQL version:** Set `TEST_PG_VERSION` to test another PostgreSQL version, for example `TEST_PG_VERSION=17 <PATH_TO_PGEXPORTER>/pgexporter/test/check.sh`. There are test images for PostgreSQL 15, 16, 17, 18, and 19 in `test/postgresql/src/postgresql<version>/`, and CI runs the test suite against each of them.
 
 The script then starts pgexporter and runs tests in your local environment. The tests are run locally so that you may leverage stdout to debug and
 the testing environment won't run into weird container environment issues, and so that we can reuse the installed dependencies and cmake cache to speed up development
