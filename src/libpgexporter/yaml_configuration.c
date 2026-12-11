@@ -322,8 +322,20 @@ pgexporter_validate_yaml_metrics(struct configuration* config, yaml_config_t* ya
       /* Iterate through all queries for this metric to collect unique column names */
       for (j = 0; j < yaml_config->metrics[i].n_queries; j++)
       {
+         if (yaml_config->metrics[i].queries[j].query == NULL)
+         {
+            pgexporter_log_error("No query defined for query %d in metric %s", j, yaml_config->metrics[i].tag);
+            goto error;
+         }
+
          for (k = 0; k < yaml_config->metrics[i].queries[j].n_columns; k++)
          {
+            if (yaml_config->metrics[i].queries[j].columns[k].type == NULL)
+            {
+               pgexporter_log_error("No type defined for column %d in metric %s", k, yaml_config->metrics[i].tag);
+               goto error;
+            }
+
             if (!strcmp(yaml_config->metrics[i].queries[j].columns[k].type, "label"))
             {
                continue;
