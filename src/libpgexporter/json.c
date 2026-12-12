@@ -53,14 +53,14 @@ static int handle_escape_char(char* str, uint64_t* index, uint64_t len, char* ch
 int
 pgexporter_json_append(struct json* array, uintptr_t entry, enum value_type type)
 {
-   if (array != NULL && array->type == JSONUnknown)
+   if (array == NULL || !type_allowed(type) || (array->type != JSONUnknown && array->type != JSONArray))
+   {
+      goto error;
+   }
+   if (array->type == JSONUnknown)
    {
       array->type = JSONArray;
       pgexporter_deque_create(false, (struct deque**)&array->elements);
-   }
-   if (array == NULL || array->type != JSONArray || !type_allowed(type))
-   {
-      goto error;
    }
    return pgexporter_deque_add(array->elements, NULL, entry, type);
 error:
@@ -70,14 +70,15 @@ error:
 int
 pgexporter_json_put(struct json* item, char* key, uintptr_t val, enum value_type type)
 {
-   if (item != NULL && item->type == JSONUnknown)
+   if (item == NULL || !type_allowed(type) || key == NULL || strlen(key) == 0 ||
+       (item->type != JSONUnknown && item->type != JSONItem))
+   {
+      goto error;
+   }
+   if (item->type == JSONUnknown)
    {
       item->type = JSONItem;
       pgexporter_art_create((struct art**)&item->elements);
-   }
-   if (item == NULL || item->type != JSONItem || !type_allowed(type) || key == NULL || strlen(key) == 0)
-   {
-      goto error;
    }
    return pgexporter_art_insert((struct art*)item->elements, key, val, type);
 error:
