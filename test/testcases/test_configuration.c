@@ -29,6 +29,7 @@
 
 #include <pgexporter.h>
 #include <configuration.h>
+#include <http.h>
 #include <json.h>
 #include <json_configuration.h>
 #include <management.h>
@@ -756,5 +757,87 @@ cleanup:
    }
    unlink(tmp_path);
    pgexporter_test_config_restore();
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_configuration_conf_set_repeated_updates)
+{
+   struct http* connection = NULL;
+   struct http_request* request = NULL;
+   struct http_response* response = NULL;
+   struct configuration* config = NULL;
+   char* response_body = NULL;
+   int ret;
+
+   pgexporter_test_setup();
+
+   config = (struct configuration*)shmem;
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, "15s", 15) == 0,
+               cleanup, "first conf set failed for metrics_cache_max_age=15s");
+   MCTF_ASSERT(pgexporter_test_assert_conf_get_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, 15) == 0,
+               cleanup, "first conf get failed for metrics_cache_max_age");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, "30s", 30) == 0,
+               cleanup, "second conf set failed for metrics_cache_max_age=30s");
+   MCTF_ASSERT(pgexporter_test_assert_conf_get_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, 30) == 0,
+               cleanup, "second conf get failed for metrics_cache_max_age");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, "0", 0) == 0,
+               cleanup, "third conf set failed for metrics_cache_max_age=0");
+   MCTF_ASSERT(pgexporter_test_assert_conf_get_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, 0) == 0,
+               cleanup, "third conf get failed for metrics_cache_max_age");
+
+   ret = pgexporter_http_create("localhost", config->metrics, false, NULL, NULL, NULL, &connection);
+   MCTF_ASSERT(ret == 0, cleanup, "Failed to connect to HTTP endpoint localhost:%d", config->metrics);
+
+   ret = pgexporter_http_request_create(PGEXPORTER_HTTP_GET, "/metrics", &request);
+   MCTF_ASSERT(ret == 0, cleanup, "Failed to create HTTP request");
+
+   ret = pgexporter_http_invoke(connection, request, &response);
+   MCTF_ASSERT(ret == 0, cleanup, "Failed to execute HTTP GET /metrics");
+   MCTF_ASSERT_PTR_NONNULL(response, cleanup, "HTTP response is NULL");
+   MCTF_ASSERT_PTR_NONNULL(response->payload.data, cleanup, "HTTP response body is NULL");
+   MCTF_ASSERT(response->payload.data_size > 0, cleanup, "HTTP response body is empty");
+
+   response_body = malloc(response->payload.data_size + 1);
+   MCTF_ASSERT_PTR_NONNULL(response_body, cleanup, "Failed to allocate HTTP response buffer");
+   memcpy(response_body, response->payload.data, response->payload.data_size);
+   response_body[response->payload.data_size] = '\0';
+
+   MCTF_ASSERT(strstr(response_body, "pgexporter_state 1") != NULL,
+               cleanup, "Expected pgexporter_state metric after conf set");
+   MCTF_ASSERT(strstr(response_body, "pgexporter_pg_database_size{") != NULL,
+               cleanup, "Expected pgexporter_pg_database_size YAML metric after conf set");
+   MCTF_ASSERT(strstr(response_body, "pgexporter_postgresql_primary{") != NULL,
+               cleanup, "Expected pgexporter_postgresql_primary YAML metric after conf set");
+
+cleanup:
+   free(response_body);
+   if (response != NULL)
+   {
+      pgexporter_http_response_destroy(response);
+   }
+   if (request != NULL)
+   {
+      pgexporter_http_request_destroy(request);
+   }
+   if (connection != NULL)
+   {
+      pgexporter_http_destroy(connection);
+   }
+   pgexporter_test_teardown();
+   MCTF_FINISH();
+}
+
+MCTF_TEST_NEGATIVE(test_configuration_conf_set_invalid_value)
+{
+   pgexporter_test_setup();
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_AGE, "invalid") == 0,
+               cleanup, "expected invalid conf set to fail");
+
+cleanup:
+   pgexporter_test_teardown();
    MCTF_FINISH();
 }

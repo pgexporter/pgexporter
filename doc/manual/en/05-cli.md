@@ -136,7 +136,7 @@ Configuration change applied
 
 Structural parameters (host, metrics, management, console, history, bridge,
 unix_socket_dir, pidfile, ev_backend, hugepage, tls, log_type, bridge_json,
-bridge_history, metrics_cache_max_size) require a full restart:
+bridge_history, metrics_cache_max_size, metrics_path) require a full restart:
 
 ```
 Configuration change requires restart. Current values preserved.
