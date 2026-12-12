@@ -335,7 +335,7 @@ not to reinvent the wheels, unless for a good reason.
 
 ## Testing
 
-[**pgexporter**](https://github.com/pgexporter/pgexporter) has a test suite that uses containerized PostgreSQL 17 for testing.
+[**pgexporter**](https://github.com/pgexporter/pgexporter) has a test suite that uses containerized PostgreSQL (15 to 19, default 19) for testing.
 See [TEST.md](TEST.md) for detailed information on running tests, adding test cases, and understanding the test infrastructure.
 
 It is recommended that you **ALWAYS** run tests before raising a pull request.
