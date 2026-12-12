@@ -105,6 +105,7 @@ pgexporter_zstdd_string(unsigned char* compressed_buffer, size_t compressed_size
    {
       pgexporter_log_error("ZSTD: Compression error: %s", ZSTD_getErrorName(result));
       free(*output_string);
+      *output_string = NULL;
       return 1;
    }
 
