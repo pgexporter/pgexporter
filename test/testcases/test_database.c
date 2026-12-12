@@ -855,6 +855,96 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST_NEGATIVE(test_prometheus_scrape_offline_first_server)
+{
+   struct configuration* config = NULL;
+   struct server real_srv;
+   int src_idx = -1;
+   prometheus_metrics_container_t* container = NULL;
+   struct art_iterator* iter = NULL;
+   char expected_label[MISC_LENGTH + 16];
+   const char* offline_name = "pgexporter_test_offline_server";
+   const char* unexpected_label = "server=\"pgexporter_test_offline_server\"";
+
+   pgexporter_test_config_save();
+   pgexporter_test_setup();
+
+   config = (struct configuration*)shmem;
+
+   for (int i = 0; i < config->number_of_servers; i++)
+   {
+      if (config->servers[i].type == SERVER_TYPE_POSTGRESQL)
+      {
+         src_idx = i;
+         break;
+      }
+   }
+
+   MCTF_ASSERT(src_idx >= 0, cleanup, "No PostgreSQL server configured");
+   MCTF_ASSERT(NUMBER_OF_SERVERS >= 2, cleanup, "NUMBER_OF_SERVERS must be at least 2");
+
+   memcpy(&real_srv, &config->servers[src_idx], sizeof(struct server));
+   real_srv.fd = -1;
+   real_srv.ssl = NULL;
+
+   memset(&config->servers[0], 0, sizeof(struct server));
+   pgexporter_snprintf(config->servers[0].name, MISC_LENGTH, "%s", offline_name);
+   pgexporter_snprintf(config->servers[0].host, MISC_LENGTH, "%s", "127.0.0.1");
+   config->servers[0].port = 1;
+   config->servers[0].type = SERVER_TYPE_POSTGRESQL;
+   config->servers[0].fd = -1;
+   config->servers[0].fips_enabled = SERVER_FIPS_UNKNOWN;
+
+   config->servers[1] = real_srv;
+   config->number_of_servers = 2;
+
+   pgexporter_snprintf(expected_label, sizeof(expected_label), "server=\"%s\"", real_srv.name);
+
+   MCTF_ASSERT_INT_EQ(pgexporter_prometheus_scrape(&container), 0, cleanup,
+                      "pgexporter_prometheus_scrape failed");
+   MCTF_ASSERT_PTR_NONNULL(container, cleanup, "metrics container is NULL");
+
+   struct art* trees[] = {
+      container->version_metrics,
+      container->uptime_metrics,
+      container->primary_metrics};
+
+   for (size_t t = 0; t < sizeof(trees) / sizeof(trees[0]); t++)
+   {
+      bool saw_metric = false;
+
+      MCTF_ASSERT_PTR_NONNULL(trees[t], cleanup, "metric ART tree %zu is NULL", t);
+      MCTF_ASSERT_INT_EQ(pgexporter_art_iterator_create(trees[t], &iter), 0, cleanup,
+                         "failed to create iterator for metric tree %zu", t);
+
+      while (pgexporter_art_iterator_next(iter))
+      {
+         char* val = NULL;
+         if (pgexporter_prometheus_iterator_value(iter, &val) && val != NULL)
+         {
+            saw_metric = true;
+            MCTF_ASSERT(strstr(val, expected_label) != NULL, cleanup,
+                        "expected %s in scraped metric output, got:\n%s", expected_label, val);
+            MCTF_ASSERT(strstr(val, unexpected_label) == NULL, cleanup,
+                        "unexpected %s in scraped metric output, got:\n%s", unexpected_label, val);
+         }
+      }
+
+      pgexporter_art_iterator_destroy(iter);
+      iter = NULL;
+
+      MCTF_ASSERT(saw_metric, cleanup, "expected non-empty metric output in tree %zu", t);
+   }
+
+cleanup:
+   pgexporter_art_iterator_destroy(iter);
+   pgexporter_prometheus_destroy_container(container);
+   pgexporter_close_connections();
+   pgexporter_test_teardown();
+   pgexporter_test_config_restore();
+   MCTF_FINISH();
+}
+
 static int
 get_connection(SSL** ssl, int* fd)
 {
