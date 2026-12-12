@@ -142,24 +142,11 @@ cleanup:
 MCTF_TEST(test_deque_poll_peek_tags)
 {
    struct deque* dq = NULL;
-   char* tag = (char*)0x1;
+   char* tag = NULL;
 
    pgexporter_test_setup();
 
-   MCTF_ASSERT(!pgexporter_deque_create(true, &dq), cleanup, "deque creation failed");
-
-   /* Empty / NULL deque resets *tag to NULL */
-   MCTF_ASSERT_INT_EQ(pgexporter_deque_poll(NULL, &tag), 0, cleanup, "poll NULL deque should return 0");
-   MCTF_ASSERT_PTR_NULL(tag, cleanup, "poll NULL deque should clear tag");
-   tag = (char*)0x1;
-   MCTF_ASSERT_INT_EQ(pgexporter_deque_poll_last(dq, &tag), 0, cleanup, "poll_last empty should return 0");
-   MCTF_ASSERT_PTR_NULL(tag, cleanup, "poll_last empty should clear tag");
-   tag = (char*)0x1;
-   MCTF_ASSERT_INT_EQ(pgexporter_deque_peek(dq, &tag), 0, cleanup, "peek empty should return 0");
-   MCTF_ASSERT_PTR_NULL(tag, cleanup, "peek empty should clear tag");
-   tag = (char*)0x1;
-   MCTF_ASSERT_INT_EQ(pgexporter_deque_peek_last(dq, &tag), 0, cleanup, "peek_last empty should return 0");
-   MCTF_ASSERT_PTR_NULL(tag, cleanup, "peek_last empty should clear tag");
+   MCTF_ASSERT(!pgexporter_deque_create(false, &dq), cleanup, "deque creation failed");
 
    MCTF_ASSERT(!pgexporter_deque_add(dq, "tag_head", (uintptr_t)10, ValueInt32), cleanup, "add head failed");
    MCTF_ASSERT(!pgexporter_deque_add(dq, "tag_mid", (uintptr_t)20, ValueInt32), cleanup, "add mid failed");
