@@ -519,12 +519,13 @@ char*
 pgexporter_append_char(char* orig, char c);
 
 /**
- * Append bytes with an explicit length
+ * Append bytes with an explicit length.
+ * On allocation failure, orig is freed and NULL is returned.
  * @param orig The original string
  * @param s The bytes
  * @param s_length The number of bytes
  * @param orig_length The length of the original string
- * @return The resulting string
+ * @return The resulting string, or NULL on allocation failure
  */
 char*
 pgexporter_append_bytes(char* orig, const char* s, size_t s_length, size_t orig_length);

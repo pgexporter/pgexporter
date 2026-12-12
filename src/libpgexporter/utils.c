@@ -1072,7 +1072,8 @@ pgexporter_append_bytes(char* orig, const char* s, size_t s_length, size_t orig_
    n = (char*)realloc(orig, orig_length + s_length + 1);
    if (n == NULL)
    {
-      return orig;
+      free(orig);
+      return NULL;
    }
    memcpy(n + orig_length, s, s_length);
    n[orig_length + s_length] = '\0';

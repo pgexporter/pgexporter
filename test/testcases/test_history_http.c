@@ -439,3 +439,43 @@ cleanup:
    unlink_db(bridge_db);
    MCTF_FINISH();
 }
+
+static void
+serve_chunked_nul_response(SSL* ssl, int fd)
+{
+   static const char resp[] = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHe\0lo\r\n0\r\n\r\n";
+   ssize_t off = 0;
+   ssize_t len = (ssize_t)(sizeof(resp) - 1);
+
+   (void)ssl;
+   while (off < len)
+   {
+      ssize_t n = write(fd, resp + off, (size_t)(len - off));
+      if (n <= 0)
+      {
+         break;
+      }
+      off += n;
+   }
+   close(fd);
+}
+
+MCTF_TEST(test_http_response_body_with_nul_byte)
+{
+   struct http_response* response = NULL;
+   static const char expected[] = {'H', 'e', '\0', 'l', 'o'};
+
+   MCTF_ASSERT_INT_EQ(do_http_get_with(serve_chunked_nul_response, "/nul", &response), PGEXPORTER_HTTP_STATUS_OK,
+                      cleanup, "HTTP request with NUL byte in chunked body failed");
+   MCTF_ASSERT_PTR_NONNULL(response, cleanup, "no response object returned");
+   MCTF_ASSERT_INT_EQ(response->status_code, 200, cleanup, "expected 200, got %d", response->status_code);
+   MCTF_ASSERT_INT_EQ((int)response->payload.data_size, (int)sizeof(expected), cleanup,
+                      "expected payload size %zu, got %zu", sizeof(expected), response->payload.data_size);
+   MCTF_ASSERT_PTR_NONNULL(response->payload.data, cleanup, "expected payload data");
+   MCTF_ASSERT(memcmp(response->payload.data, expected, sizeof(expected)) == 0, cleanup,
+               "payload bytes mismatch");
+
+cleanup:
+   pgexporter_http_response_destroy(response);
+   MCTF_FINISH();
+}
