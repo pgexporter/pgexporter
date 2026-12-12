@@ -676,13 +676,14 @@ http_read_response_header(SSL* ssl, int socket,
          goto error;
       }
 
-      buffer[bytes_read] = '\0';
-      *header_text = pgexporter_append(*header_text, buffer);
-      if (*header_text == NULL)
+      char* appended = pgexporter_append_bytes(*header_text, buffer, (size_t)bytes_read, total);
+      if (appended == NULL)
       {
+         *header_text = NULL;
          goto error;
       }
-      total += bytes_read;
+      *header_text = appended;
+      total += (size_t)bytes_read;
 
       if (total > MAX_HEADER_SIZE)
       {
@@ -824,8 +825,14 @@ http_read_chunked_body(SSL* ssl, int socket, struct http_response* http_response
          }
          else
          {
-            buffer[bytes_read] = '\0';
-            http_response->payload.data = pgexporter_append(http_response->payload.data, buffer);
+            char* appended = pgexporter_append_bytes(http_response->payload.data, buffer, (size_t)bytes_read, http_response->payload.data_size);
+            if (appended == NULL)
+            {
+               http_response->payload.data = NULL;
+               http_response->payload.data_size = 0;
+               goto error;
+            }
+            http_response->payload.data = appended;
             http_response->payload.data_size += bytes_read;
          }
          chunk_read += bytes_read;
@@ -898,8 +905,14 @@ http_read_content_length_body(SSL* ssl, int socket, struct http_response* http_r
       }
       else
       {
-         buffer[bytes_read] = '\0';
-         http_response->payload.data = pgexporter_append(http_response->payload.data, buffer);
+         char* appended = pgexporter_append_bytes(http_response->payload.data, buffer, (size_t)bytes_read, http_response->payload.data_size);
+         if (appended == NULL)
+         {
+            http_response->payload.data = NULL;
+            http_response->payload.data_size = 0;
+            goto error;
+         }
+         http_response->payload.data = appended;
          http_response->payload.data_size += bytes_read;
       }
       remaining -= bytes_read;
@@ -946,8 +959,14 @@ http_read_EOF_body(SSL* ssl, int socket, struct http_response* http_response)
       }
       else
       {
-         buffer[bytes_read] = '\0';
-         http_response->payload.data = pgexporter_append(http_response->payload.data, buffer);
+         char* appended = pgexporter_append_bytes(http_response->payload.data, buffer, (size_t)bytes_read, http_response->payload.data_size);
+         if (appended == NULL)
+         {
+            http_response->payload.data = NULL;
+            http_response->payload.data_size = 0;
+            goto error;
+         }
+         http_response->payload.data = appended;
          http_response->payload.data_size += bytes_read;
       }
    }
