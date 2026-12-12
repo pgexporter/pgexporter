@@ -826,15 +826,13 @@ version_information(prometheus_metrics_container_t* container)
                                    "# HELP pgexporter_postgresql_version The PostgreSQL version\n",
                                    "# TYPE pgexporter_postgresql_version gauge\n");
 
-         server = 0;
-
          while (current != NULL)
          {
             safe_key1 = safe_prometheus_key(pgexporter_get_column(0, current));
             safe_key2 = safe_prometheus_key(pgexporter_get_column(1, current));
             data = pgexporter_vappend(data, 8,
                                       "pgexporter_postgresql_version{server=\"",
-                                      &config->servers[server].name[0],
+                                      &config->servers[current->server].name[0],
                                       "\", version=\"",
                                       safe_key1,
                                       "\", minor_version=\"",
@@ -844,7 +842,6 @@ version_information(prometheus_metrics_container_t* container)
             safe_prometheus_key_free(safe_key1);
             safe_prometheus_key_free(safe_key2);
 
-            server++;
             current = current->next;
          }
 
@@ -900,20 +897,17 @@ uptime_information(prometheus_metrics_container_t* container)
                                    "# HELP pgexporter_postgresql_uptime The PostgreSQL uptime in seconds\n",
                                    "# TYPE pgexporter_postgresql_uptime counter\n");
 
-         server = 0;
-
          while (current != NULL)
          {
             safe_key = safe_prometheus_key(pgexporter_get_column(0, current));
             data = pgexporter_vappend(data, 5,
                                       "pgexporter_postgresql_uptime{server=\"",
-                                      &config->servers[server].name[0],
+                                      &config->servers[current->server].name[0],
                                       "\"} ",
                                       safe_key,
                                       "\n");
             safe_prometheus_key_free(safe_key);
 
-            server++;
             current = current->next;
          }
 
@@ -968,13 +962,11 @@ primary_information(prometheus_metrics_container_t* container)
                                    "# HELP pgexporter_postgresql_primary Is the PostgreSQL instance the primary\n",
                                    "# TYPE pgexporter_postgresql_primary gauge\n");
 
-         server = 0;
-
          while (current != NULL)
          {
             data = pgexporter_vappend(data, 3,
                                       "pgexporter_postgresql_primary{server=\"",
-                                      &config->servers[server].name[0],
+                                      &config->servers[current->server].name[0],
                                       "\"} ");
 
             if (!strcmp("t", pgexporter_get_column(0, current)))
@@ -987,7 +979,6 @@ primary_information(prometheus_metrics_container_t* container)
             }
             data = pgexporter_append(data, "\n");
 
-            server++;
             current = current->next;
          }
 
