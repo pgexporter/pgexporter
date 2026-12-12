@@ -30,7 +30,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-SUPPORTED_VERSIONS: List[int] = [15, 16, 17, 18]
+SUPPORTED_VERSIONS: List[int] = [15, 16, 17, 18, 19]
 
 # The template is built from the highest supported version
 TEMPLATE_VERSION: int = SUPPORTED_VERSIONS[-1]
