@@ -954,6 +954,11 @@ pgexporter_vappend(char* orig, unsigned int n_str, ...)
 char*
 pgexporter_append(char* orig, char* s)
 {
+   if (s == NULL)
+   {
+      return orig;
+   }
+
    return pgexporter_vappend(orig, 1, s);
 }
 

@@ -120,6 +120,9 @@ bool is_json_file(char* filename);
 // Validate JSON before processing it
 static int pgexporter_validate_json_metrics(struct configuration* config, json_config_t* json_config);
 
+// Check if the key exists and its value is not null
+static bool has_value(struct json* object, char* key);
+
 int
 pgexporter_read_json_metrics_configuration(void* shmem)
 {
@@ -444,7 +447,7 @@ parse_columns(struct json* columns_array, json_query_t* query)
       json_column_t* current_column = &query->columns[column_idx];
 
       // Required fields
-      if (!pgexporter_json_contains_key(column, "type"))
+      if (!has_value(column, "type"))
       {
          pgexporter_log_error("Missing required field: type");
          pgexporter_json_iterator_destroy(iter);
@@ -453,7 +456,7 @@ parse_columns(struct json* columns_array, json_query_t* query)
       current_column->type = strdup((char*)pgexporter_json_get(column, "type"));
 
       // Optional fields
-      if (pgexporter_json_contains_key(column, "description"))
+      if (has_value(column, "description"))
       {
          current_column->description = strdup((char*)pgexporter_json_get(column, "description"));
       }
@@ -461,7 +464,7 @@ parse_columns(struct json* columns_array, json_query_t* query)
       {
          current_column->description = strdup(""); // empty default
       }
-      if (pgexporter_json_contains_key(column, "name"))
+      if (has_value(column, "name"))
       {
          current_column->name = strdup((char*)pgexporter_json_get(column, "name"));
       }
@@ -506,7 +509,7 @@ parse_queries(struct json* queries_array, json_metric_t* metric)
       json_query_t* current_query = &metric->queries[query_idx];
 
       // Required field
-      if (!pgexporter_json_contains_key(query, "query"))
+      if (!has_value(query, "query"))
       {
          pgexporter_log_error("Missing required field: query");
          pgexporter_json_iterator_destroy(iter);
@@ -560,8 +563,8 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
       struct json* metric = (struct json*)iter->value->data;
       json_metric_t* current_metric = &config->metrics[metric_idx];
 
-      if (!pgexporter_json_contains_key(metric, "tag") ||
-          !pgexporter_json_contains_key(metric, "collector"))
+      if (!has_value(metric, "tag") ||
+          !has_value(metric, "collector"))
       {
          pgexporter_log_error("Missing required fields: tag or collector");
          pgexporter_json_iterator_destroy(iter);
@@ -571,7 +574,7 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
       current_metric->collector = strdup((char*)pgexporter_json_get(metric, "collector"));
 
       // Optional fields
-      if (pgexporter_json_contains_key(metric, "sort"))
+      if (has_value(metric, "sort"))
       {
          current_metric->sort = strdup((char*)pgexporter_json_get(metric, "sort"));
       }
@@ -580,7 +583,7 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
          current_metric->sort = strdup("name"); // default
       }
 
-      if (pgexporter_json_contains_key(metric, "server"))
+      if (has_value(metric, "server"))
       {
          current_metric->server = strdup((char*)pgexporter_json_get(metric, "server"));
       }
@@ -589,7 +592,7 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
          current_metric->server = strdup("both"); // default
       }
 
-      if (pgexporter_json_contains_key(metric, "database"))
+      if (has_value(metric, "database"))
       {
          char* database = (char*)pgexporter_json_get(metric, "database");
          if (!strcmp("all", database))
@@ -609,7 +612,7 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
          current_metric->exec_on_all_dbs = false;
       }
 
-      if (pgexporter_json_contains_key(metric, "optional"))
+      if (has_value(metric, "optional"))
       {
          char* optional = (char*)pgexporter_json_get(metric, "optional");
          if (!strcmp("true", optional))
@@ -641,6 +644,12 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
 
    pgexporter_json_iterator_destroy(iter);
    return 0;
+}
+
+static bool
+has_value(struct json* object, char* key)
+{
+   return pgexporter_json_contains_key(object, key) && pgexporter_json_get(object, key) != 0;
 }
 
 int
