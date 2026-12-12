@@ -858,7 +858,10 @@ password:
       warnx("Failed to encrypt password");
       goto error;
    }
-   pgexporter_base64_encode(encrypted, encrypted_length, &encoded, &encoded_length);
+   if (pgexporter_base64_encode(encrypted, encrypted_length, &encoded, &encoded_length) != 0)
+   {
+      goto error;
+   }
 
    entry = pgexporter_append(entry, username);
    entry = pgexporter_append(entry, ":");
@@ -1189,7 +1192,10 @@ password:
             found = true;
             continue;
          }
-         pgexporter_base64_encode(encrypted, encrypted_length, &encoded, &encoded_length);
+         if (pgexporter_base64_encode(encrypted, encrypted_length, &encoded, &encoded_length) != 0)
+         {
+            goto error;
+         }
 
          memset(&line, 0, sizeof(line));
          entry = NULL;
