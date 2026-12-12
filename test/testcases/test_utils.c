@@ -35,6 +35,7 @@
 #include <limits.h>
 #include <memory.h>
 #include <message.h>
+#include <queries.h>
 #include <shmem.h>
 #include <stdlib.h>
 #include <string.h>
@@ -857,5 +858,87 @@ cleanup:
    free(username);
    free(database);
    free(appname);
+   MCTF_FINISH();
+}
+
+static struct query*
+make_test_query(const char* col0)
+{
+   struct query* q = calloc(1, sizeof(struct query));
+
+   if (q == NULL)
+   {
+      return NULL;
+   }
+
+   q->number_of_columns = 1;
+
+   if (col0 != NULL)
+   {
+      struct tuple* t = calloc(1, sizeof(struct tuple));
+      if (t == NULL)
+      {
+         free(q);
+         return NULL;
+      }
+      t->data = calloc(1, sizeof(char*));
+      if (t->data == NULL)
+      {
+         free(t);
+         free(q);
+         return NULL;
+      }
+      t->data[0] = strdup(col0);
+      if (t->data[0] == NULL)
+      {
+         free(t->data);
+         free(t);
+         free(q);
+         return NULL;
+      }
+      q->tuples = t;
+   }
+
+   return q;
+}
+
+MCTF_TEST(test_queries_merge_empty_lhs)
+{
+   struct query* q1 = NULL;
+   struct query* q2 = NULL;
+   struct query* merged = NULL;
+
+   /* SORT_NAME with empty q1->tuples */
+   q1 = make_test_query(NULL);
+   q2 = make_test_query("srv1");
+   MCTF_ASSERT_PTR_NONNULL(q1, cleanup, "q1 allocation failed");
+   MCTF_ASSERT_PTR_NONNULL(q2, cleanup, "q2 allocation failed");
+
+   merged = pgexporter_merge_queries(q1, q2, SORT_NAME);
+   q1 = NULL;
+   q2 = NULL;
+   MCTF_ASSERT_PTR_NONNULL(merged, cleanup, "merged query should not be NULL for SORT_NAME");
+   MCTF_ASSERT_PTR_NONNULL(merged->tuples, cleanup, "merged tuples should not be NULL for SORT_NAME");
+   MCTF_ASSERT_STR_EQ(merged->tuples->data[0], "srv1", cleanup, "SORT_NAME tuple value mismatch");
+   pgexporter_free_query(merged);
+   merged = NULL;
+
+   /* SORT_DATA0 with empty q1->tuples */
+   q1 = make_test_query(NULL);
+   q2 = make_test_query("srv2");
+   MCTF_ASSERT_PTR_NONNULL(q1, cleanup, "q1 allocation failed");
+   MCTF_ASSERT_PTR_NONNULL(q2, cleanup, "q2 allocation failed");
+
+   merged = pgexporter_merge_queries(q1, q2, SORT_DATA0);
+   q1 = NULL;
+   q2 = NULL;
+   MCTF_ASSERT_PTR_NONNULL(merged, cleanup, "merged query should not be NULL for SORT_DATA0");
+   MCTF_ASSERT_PTR_NONNULL(merged->tuples, cleanup, "merged tuples should not be NULL for SORT_DATA0");
+   MCTF_ASSERT_STR_EQ(merged->tuples->data[0], "srv2", cleanup, "SORT_DATA0 tuple value mismatch");
+
+cleanup:
+   pgexporter_free_query(q1);
+   pgexporter_free_query(q2);
+   pgexporter_free_query(merged);
    MCTF_FINISH();
 }

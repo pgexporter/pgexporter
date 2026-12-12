@@ -723,7 +723,14 @@ pgexporter_merge_queries(struct query* q1, struct query* q2, int sort)
          ct1 = ct1->next;
       }
 
-      last->next = ct2;
+      if (last != NULL)
+      {
+         last->next = ct2;
+      }
+      else
+      {
+         q1->tuples = ct2;
+      }
    }
    else
    {
@@ -759,7 +766,7 @@ pgexporter_merge_queries(struct query* q1, struct query* q2, int sort)
       }
       else
       {
-         ct1 = ct2;
+         q1->tuples = ct2;
          ct2 = NULL;
       }
    }
