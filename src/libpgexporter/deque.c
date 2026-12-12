@@ -164,10 +164,6 @@ pgexporter_deque_poll(struct deque* deque, char** tag)
    struct deque_node* head = NULL;
    struct value* val = NULL;
    uintptr_t data = 0;
-   if (tag != NULL)
-   {
-      *tag = NULL;
-   }
    if (deque == NULL || pgexporter_deque_size(deque) == 0)
    {
       return 0;
@@ -208,10 +204,6 @@ pgexporter_deque_poll_last(struct deque* deque, char** tag)
    struct deque_node* tail = NULL;
    struct value* val = NULL;
    uintptr_t data = 0;
-   if (tag != NULL)
-   {
-      *tag = NULL;
-   }
    if (deque == NULL || pgexporter_deque_size(deque) == 0)
    {
       return 0;
@@ -251,11 +243,6 @@ pgexporter_deque_peek(struct deque* deque, char** tag)
 {
    struct deque_node* head = NULL;
    struct value* val = NULL;
-   uintptr_t data = 0;
-   if (tag != NULL)
-   {
-      *tag = NULL;
-   }
    if (deque == NULL || pgexporter_deque_size(deque) == 0)
    {
       return 0;
@@ -273,9 +260,8 @@ pgexporter_deque_peek(struct deque* deque, char** tag)
    {
       *tag = head->tag;
    }
-   data = pgexporter_value_data(val);
    deque_unlock(deque);
-   return data;
+   return pgexporter_value_data(val);
 }
 
 uintptr_t
@@ -283,11 +269,6 @@ pgexporter_deque_peek_last(struct deque* deque, char** tag)
 {
    struct deque_node* tail = NULL;
    struct value* val = NULL;
-   uintptr_t data = 0;
-   if (tag != NULL)
-   {
-      *tag = NULL;
-   }
    if (deque == NULL || pgexporter_deque_size(deque) == 0)
    {
       return 0;
@@ -305,9 +286,8 @@ pgexporter_deque_peek_last(struct deque* deque, char** tag)
    {
       *tag = tail->tag;
    }
-   data = pgexporter_value_data(val);
    deque_unlock(deque);
-   return data;
+   return pgexporter_value_data(val);
 }
 
 uintptr_t
