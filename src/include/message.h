@@ -80,6 +80,17 @@ int
 pgexporter_read_complete_message(SSL* ssl, int socket, struct message** msg);
 
 /**
+ * Read a complete message with a timeout, see pgexporter_read_complete_message()
+ * @param ssl The SSL struct
+ * @param socket The socket descriptor
+ * @param timeout The timeout in seconds, 0 waits forever
+ * @param msg The resulting message
+ * @return One of MESSAGE_STATUS_ZERO, MESSAGE_STATUS_OK or MESSAGE_STATUS_ERROR
+ */
+int
+pgexporter_read_complete_timeout_message(SSL* ssl, int socket, int timeout, struct message** msg);
+
+/**
  * Read a message with a timeout
  * @param ssl The SSL struct
  * @param socket The socket descriptor
