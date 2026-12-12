@@ -977,7 +977,7 @@ build_query(void* data, size_t data_size, int server, char* tag, int columns, ch
    {
       q->type_oids[i] = get_column_type_oid(tmsg, i);
 
-      if (names != NULL)
+      if (names != NULL && columns > 0 && names[i] != NULL)
       {
          pgexporter_snprintf(&q->names[i][0], PROMETHEUS_LENGTH, "%s", names[i]);
       }

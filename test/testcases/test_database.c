@@ -32,11 +32,14 @@
 #include <extension.h>
 #include <message.h>
 #include <network.h>
+#include <pg_query_alts.h>
+#include <prometheus.h>
 #include <queries.h>
 #include <security.h>
 #include <shmem.h>
 #include <tscommon.h>
 #include <utils.h>
+#include <yaml_configuration.h>
 
 #include <mctf.h>
 #include <math.h>
@@ -698,6 +701,157 @@ MCTF_TEST(test_database_pipeline_invalid)
 
 cleanup:
    pgexporter_test_teardown();
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_database_custom_query_no_names)
+{
+   struct configuration* config;
+   struct query* query = NULL;
+   char* stale_names[] = {"wrong"};
+   char* partial_names[] = {"first", NULL};
+   bool server_tested = false;
+
+   pgexporter_test_setup();
+
+   config = (struct configuration*)shmem;
+
+   pgexporter_open_connections();
+
+   for (int i = 0; i < config->number_of_servers && !server_tested; i++)
+   {
+      if (config->servers[i].fd != -1)
+      {
+         MCTF_ASSERT_INT_EQ(pgexporter_custom_query(i, "SELECT 1 AS a, 2 AS b", "test_custom_zero_cols", 0, stale_names, &query), 0,
+                            cleanup, "custom query with columns=0 and stale names failed");
+         MCTF_ASSERT_PTR_NONNULL(query, cleanup, "Query returned NULL");
+         MCTF_ASSERT_INT_EQ(query->number_of_columns, 2, cleanup, "Expected 2 columns, got %d", query->number_of_columns);
+         MCTF_ASSERT_STR_EQ(query->names[0], "a", cleanup, "Expected column name 'a', got '%s'", query->names[0]);
+         MCTF_ASSERT_STR_EQ(query->names[1], "b", cleanup, "Expected column name 'b', got '%s'", query->names[1]);
+
+         pgexporter_free_query(query);
+         query = NULL;
+
+         MCTF_ASSERT_INT_EQ(pgexporter_custom_query(i, "SELECT 1 AS a, 2 AS b", "test_custom_partial_names", 2, partial_names, &query), 0,
+                            cleanup, "custom query with NULL entry in names failed");
+         MCTF_ASSERT_PTR_NONNULL(query, cleanup, "Query returned NULL");
+         MCTF_ASSERT_INT_EQ(query->number_of_columns, 2, cleanup, "Expected 2 columns, got %d", query->number_of_columns);
+         MCTF_ASSERT_STR_EQ(query->names[0], "first", cleanup, "Expected column name 'first', got '%s'", query->names[0]);
+         MCTF_ASSERT_STR_EQ(query->names[1], "b", cleanup, "Expected column name 'b', got '%s'", query->names[1]);
+
+         pgexporter_free_query(query);
+         query = NULL;
+
+         server_tested = true;
+      }
+   }
+
+   MCTF_ASSERT(server_tested, cleanup, "No servers available for custom query test");
+
+cleanup:
+   pgexporter_free_query(query);
+   pgexporter_close_connections();
+   pgexporter_test_teardown();
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_database_yaml_metric_no_columns)
+{
+   char path[] = "/tmp/pgexporter_yaml_no_cols_XXXXXX";
+   FILE* file = NULL;
+   int fd = -1;
+   bool path_created = false;
+   struct configuration* config = NULL;
+   int base_metrics = 0;
+   struct query* query = NULL;
+   char** names = NULL;
+   bool server_tested = false;
+
+   pgexporter_test_config_save();
+   pgexporter_test_setup();
+
+   config = (struct configuration*)shmem;
+   base_metrics = config->number_of_metrics;
+
+   fd = mkstemp(path);
+   MCTF_ASSERT(fd != -1, cleanup, "mkstemp failed for scratch metrics YAML");
+   path_created = true;
+   file = fdopen(fd, "w");
+   MCTF_ASSERT_PTR_NONNULL(file, cleanup, "fdopen failed for scratch metrics YAML");
+
+   fprintf(file, "version: 15\n");
+   fprintf(file, "metrics:\n");
+   fprintf(file, "- tag: custom_no_cols\n");
+   fprintf(file, "  collector: custom_no_cols\n");
+   fprintf(file, "  queries:\n");
+   fprintf(file, "  - query: SELECT 1 AS srv_col_a, 2 AS srv_col_b;\n");
+   fprintf(file, "    version: 15\n");
+   fclose(file);
+   file = NULL;
+   fd = -1;
+
+   pgexporter_snprintf(config->metrics_path, MAX_PATH, "%s", path);
+   MCTF_ASSERT_INT_EQ(pgexporter_read_metrics_configuration(shmem), 0,
+                      cleanup, "failed to load YAML metric without columns");
+   MCTF_ASSERT_INT_EQ(config->number_of_metrics, base_metrics + 1,
+                      cleanup, "expected 1 loaded custom metric");
+
+   pgexporter_open_connections();
+
+   for (int i = 0; i < config->number_of_servers && !server_tested; i++)
+   {
+      if (config->servers[i].fd != -1)
+      {
+         struct prometheus* prom = &config->prometheus[base_metrics];
+         struct pg_query_alts* query_alt = pgexporter_get_pg_query_alt(prom->pg_root, i);
+
+         MCTF_ASSERT_PTR_NONNULL(query_alt, cleanup, "query alternative not found for loaded YAML metric");
+         MCTF_ASSERT_INT_EQ(query_alt->node.n_columns, 0, cleanup, "expected n_columns == 0");
+
+         names = pgexporter_alloc_column_names(&query_alt->node);
+         MCTF_ASSERT_PTR_NULL(names, cleanup, "pgexporter_alloc_column_names should return NULL when n_columns == 0");
+
+         MCTF_ASSERT_INT_EQ(pgexporter_custom_query(i, query_alt->node.query, prom->tag,
+                                                    query_alt->node.n_columns, names, &query),
+                            0, cleanup, "custom query from YAML without columns failed");
+         MCTF_ASSERT_PTR_NONNULL(query, cleanup, "Query returned NULL");
+         MCTF_ASSERT_INT_EQ(query->number_of_columns, 2, cleanup, "Expected 2 columns, got %d", query->number_of_columns);
+         MCTF_ASSERT_STR_EQ(query->names[0], "srv_col_a", cleanup, "Expected column name 'srv_col_a', got '%s'", query->names[0]);
+         MCTF_ASSERT_STR_EQ(query->names[1], "srv_col_b", cleanup, "Expected column name 'srv_col_b', got '%s'", query->names[1]);
+
+         pgexporter_free_query(query);
+         query = NULL;
+         server_tested = true;
+      }
+   }
+
+   MCTF_ASSERT(server_tested, cleanup, "No servers available for YAML no-columns test");
+
+cleanup:
+   free(names);
+   pgexporter_free_query(query);
+   if (file != NULL)
+   {
+      fclose(file);
+   }
+   else if (fd != -1)
+   {
+      close(fd);
+   }
+   if (path_created)
+   {
+      unlink(path);
+   }
+   if (config != NULL)
+   {
+      for (int m = base_metrics; m < config->number_of_metrics; m++)
+      {
+         pgexporter_free_pg_node_avl(&config->prometheus[m].pg_root);
+      }
+   }
+   pgexporter_close_connections();
+   pgexporter_test_teardown();
+   pgexporter_test_config_restore();
    MCTF_FINISH();
 }
 

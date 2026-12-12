@@ -38,6 +38,8 @@ extern "C" {
 #include <ev.h>
 #include <stdlib.h>
 
+struct query_alts_base;
+
 /**
  * ART-based metrics container for each category
  */
@@ -156,6 +158,19 @@ pgexporter_prometheus_logging(int logging);
  */
 int
 pgexporter_init_prometheus_cache(size_t* p_size, void** p_shmem);
+
+/**
+ * Build a column-name array for pgexporter_custom_query() from a query alternative.
+ *
+ * Returns NULL when the node is NULL, is a histogram, or defines no columns,
+ * or if memory allocation fails. The caller owns the returned array (not the
+ * individual strings) and must free() it.
+ *
+ * @param node The query alternative base node
+ * @return Newly allocated array of column name pointers, or NULL
+ */
+char**
+pgexporter_alloc_column_names(struct query_alts_base* node);
 
 #ifdef __cplusplus
 }
