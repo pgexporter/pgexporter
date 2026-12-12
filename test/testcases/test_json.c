@@ -286,6 +286,32 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST(test_json_parse_string_null_value)
+{
+   struct json* obj = NULL;
+   struct json* list = NULL;
+   char* str = NULL;
+   char* raw = "{\"a\":null,\"b\":[null]}";
+
+   MCTF_ASSERT_INT_EQ(pgexporter_json_parse_string(raw, &obj), 0, cleanup, "parse_string with null failed");
+   MCTF_ASSERT_PTR_NONNULL(obj, cleanup, "parsed object is NULL");
+
+   MCTF_ASSERT(pgexporter_json_contains_key(obj, "a"), cleanup, "should contain 'a'");
+   MCTF_ASSERT_PTR_NULL((void*)pgexporter_json_get(obj, "a"), cleanup, "null value should be NULL");
+
+   list = (struct json*)pgexporter_json_get(obj, "b");
+   MCTF_ASSERT_PTR_NONNULL(list, cleanup, "array is NULL");
+   MCTF_ASSERT_INT_EQ((int)pgexporter_json_array_length(list), 1, cleanup, "array length mismatch");
+
+   str = pgexporter_json_to_string(obj, FORMAT_JSON_COMPACT, NULL, 0);
+   MCTF_ASSERT_STR_EQ(str, raw, cleanup, "null should be written back as null");
+
+cleanup:
+   free(str);
+   pgexporter_json_destroy(obj);
+   MCTF_FINISH();
+}
+
 /* ------------------------------------------------------------------ */
 /* nested objects and arrays                                          */
 /* ------------------------------------------------------------------ */
