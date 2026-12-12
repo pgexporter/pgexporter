@@ -50,6 +50,7 @@ R Sai Pranav <rajasaipranav0@gmail.com>
 Shubham Kapoor <165891311+shubhamk0205@users.noreply.github.com>
 Hardik Kaurani <hardikkaurani1@gmail.com>
 Ameya Gupta <ameya7072@gmail.com>
+Kartik Jarali <jacob18vk@gmail.com>
 ```
 
 ## Committers
