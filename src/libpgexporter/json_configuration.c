@@ -433,15 +433,8 @@ parse_columns(struct json* columns_array, json_query_t* query)
 
    query->n_columns = pgexporter_json_array_length(columns_array);
 
-   if (query->n_columns > 0)
-   {
-      query->columns = calloc(query->n_columns, sizeof(json_column_t));
-      if (query->columns == NULL)
-      {
-         pgexporter_json_iterator_destroy(iter);
-         return 1;
-      }
-   }
+   query->columns = malloc(sizeof(json_column_t) * query->n_columns);
+   memset(query->columns, 0, sizeof(json_column_t) * query->n_columns);
 
    int column_idx = 0;
 
@@ -502,15 +495,8 @@ parse_queries(struct json* queries_array, json_metric_t* metric)
 
    metric->n_queries = pgexporter_json_array_length(queries_array);
 
-   if (metric->n_queries > 0)
-   {
-      metric->queries = calloc(metric->n_queries, sizeof(json_query_t));
-      if (metric->queries == NULL)
-      {
-         pgexporter_json_iterator_destroy(iter);
-         return 1;
-      }
-   }
+   metric->queries = malloc(sizeof(json_query_t) * metric->n_queries);
+   memset(metric->queries, 0, sizeof(json_query_t) * metric->n_queries);
 
    int query_idx = 0;
 
@@ -564,15 +550,8 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
 
    config->n_metrics = pgexporter_json_array_length(metrics_array);
 
-   if (config->n_metrics > 0)
-   {
-      config->metrics = calloc(config->n_metrics, sizeof(json_metric_t));
-      if (config->metrics == NULL)
-      {
-         pgexporter_json_iterator_destroy(iter);
-         return 1;
-      }
-   }
+   config->metrics = malloc(sizeof(json_metric_t) * config->n_metrics);
+   memset(config->metrics, 0, sizeof(json_metric_t) * config->n_metrics);
 
    int metric_idx = 0;
 
