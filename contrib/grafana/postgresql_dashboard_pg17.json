@@ -3620,7 +3620,7 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Rate of timed and requested checkpoints (PostgreSQL 17+)",
+      "description": "Rate of timed and requested checkpoints (PostgreSQL 17)",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -3699,7 +3699,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_num_timed[5m])",
-          "legendFormat": "Timed checkpoints ({{server}})",
+          "legendFormat": "Timed ({{server}})",
           "refId": "A"
         },
         {
@@ -3708,7 +3708,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_num_requested[5m])",
-          "legendFormat": "Requested checkpoints ({{server}})",
+          "legendFormat": "Requested ({{server}})",
           "refId": "B"
         }
       ],
@@ -3820,7 +3820,7 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Rate of buffers written during checkpoints (PostgreSQL 17+)",
+      "description": "Rate of buffers written during checkpoints (PostgreSQL 17)",
       "fieldConfig": {
         "defaults": {
           "color": {

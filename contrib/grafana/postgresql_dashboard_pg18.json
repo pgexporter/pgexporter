@@ -4020,7 +4020,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_num_timed[5m])",
-          "legendFormat": "Timed checkpoints ({{server}})",
+          "legendFormat": "Timed ({{server}})",
           "refId": "A"
         },
         {
@@ -4029,7 +4029,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_num_requested[5m])",
-          "legendFormat": "Requested checkpoints ({{server}})",
+          "legendFormat": "Requested ({{server}})",
           "refId": "B"
         },
         {
@@ -4038,7 +4038,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_num_done[5m])",
-          "legendFormat": "Checkpoints done ({{server}})",
+          "legendFormat": "Done ({{server}})",
           "refId": "C"
         }
       ],
@@ -4050,7 +4050,7 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Time spent writing and syncing files during checkpoints (PostgreSQL 18+)",
+      "description": "Time spent writing and syncing files during checkpoints (PostgreSQL 17+)",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -4238,7 +4238,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_slru_written[5m])",
-          "legendFormat": "SLRU buffers written ({{server}})",
+          "legendFormat": "SLRU written ({{server}})",
           "refId": "B"
         }
       ],
