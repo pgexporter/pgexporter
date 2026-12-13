@@ -842,6 +842,10 @@ retry:
    }
 
    client_first_message_bare = malloc(msg->length - 25);
+   if (client_first_message_bare == NULL)
+   {
+      goto error;
+   }
    memset(client_first_message_bare, 0, msg->length - 25);
    memcpy(client_first_message_bare, msg->data + 26, msg->length - 26);
 
@@ -857,6 +861,10 @@ retry:
    pgexporter_base64_encode(salt, salt_length, &base64_salt, &base64_salt_length);
 
    server_first_message = malloc(89);
+   if (server_first_message == NULL)
+   {
+      goto error;
+   }
    memset(server_first_message, 0, 89);
    pgexporter_snprintf(server_first_message, 89, "r=%s%s,s=%s,i=4096", client_nounce, server_nounce, base64_salt);
 
@@ -899,6 +907,10 @@ retry:
    pgexporter_base64_decode(base64_client_proof, strlen(base64_client_proof), (void**)&client_proof_received, &client_proof_received_length);
 
    client_final_message_without_proof = malloc(58);
+   if (client_final_message_without_proof == NULL)
+   {
+      goto error;
+   }
    memset(client_final_message_without_proof, 0, 58);
    memcpy(client_final_message_without_proof, msg->data + 5, 57);
 
@@ -2067,6 +2079,10 @@ get_scram_attribute(char attribute, char* input, size_t size, char** value)
       {
          token_size = strlen(ptr) - 1;
          result = malloc(token_size);
+         if (result == NULL)
+         {
+            goto error;
+         }
          memset(result, 0, token_size);
          memcpy(result, ptr + 2, token_size);
          goto done;
@@ -2145,9 +2161,17 @@ client_proof(char* password, char* salt, int salt_length, int iterations,
    }
 
    c_s = malloc(size);
+   if (c_s == NULL)
+   {
+      goto error;
+   }
    memset(c_s, 0, size);
 
    r = malloc(size);
+   if (r == NULL)
+   {
+      goto error;
+   }
    memset(r, 0, size);
 
    /* Client signature: HMAC(StoredKey, AuthMessage) */
@@ -2263,6 +2287,10 @@ salted_password(char* password, char* salt, int salt_length, int iterations, uns
    }
 
    r = malloc(size);
+   if (r == NULL)
+   {
+      goto error;
+   }
    memset(r, 0, size);
 
    /* SaltedPassword: Hi(Normalize(password), salt, iterations) */
@@ -2344,11 +2372,11 @@ salted_password_key(unsigned char* salted_password, int salted_password_length, 
    unsigned char* r = NULL;
    size_t length;
    r = malloc(size);
-   memset(r, 0, size);
    if (r == NULL)
    {
       goto error;
    }
+   memset(r, 0, size);
    if (EVP_Q_mac(NULL, "HMAC", NULL, "SHA256", NULL,
                  salted_password, salted_password_length,
                  (unsigned char*)key, strlen(key), r, size, &length) == NULL)
@@ -2383,6 +2411,10 @@ stored_key(unsigned char* client_key, int client_key_length, unsigned char** res
    }
 
    r = malloc(size);
+   if (r == NULL)
+   {
+      goto error;
+   }
    memset(r, 0, size);
 
    /* StoredKey: H(ClientKey) */
@@ -2429,6 +2461,10 @@ generate_salt(char** salt, int* size)
    int result;
 
    r = malloc(s);
+   if (r == NULL)
+   {
+      goto error;
+   }
    memset(r, 0, s);
 
    result = RAND_bytes(r, s);
@@ -2490,6 +2526,10 @@ server_signature(char* password, char* salt, int salt_length, int iterations,
    }
 
    r = malloc(size);
+   if (r == NULL)
+   {
+      goto error;
+   }
    memset(r, 0, size);
    OSSL_PARAM params[2];
    params[0] = OSSL_PARAM_construct_utf8_string(OSSL_MAC_PARAM_DIGEST, "SHA256", 0);
