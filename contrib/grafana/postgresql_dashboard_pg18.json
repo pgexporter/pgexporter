@@ -4020,7 +4020,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_num_timed[5m])",
-          "legendFormat": "Timed checkpoints",
+          "legendFormat": "Timed checkpoints ({{server}})",
           "refId": "A"
         },
         {
@@ -4029,7 +4029,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_num_requested[5m])",
-          "legendFormat": "Requested checkpoints",
+          "legendFormat": "Requested checkpoints ({{server}})",
           "refId": "B"
         },
         {
@@ -4038,7 +4038,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_num_done[5m])",
-          "legendFormat": "Checkpoints done",
+          "legendFormat": "Checkpoints done ({{server}})",
           "refId": "C"
         }
       ],
@@ -4129,7 +4129,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_write_time[5m])",
-          "legendFormat": "Write time",
+          "legendFormat": "Write time ({{server}})",
           "refId": "A"
         },
         {
@@ -4138,7 +4138,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_sync_time[5m])",
-          "legendFormat": "Sync time",
+          "legendFormat": "Sync time ({{server}})",
           "refId": "B"
         }
       ],
@@ -4229,7 +4229,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_buffers_written[5m])",
-          "legendFormat": "Buffers written",
+          "legendFormat": "Buffers written ({{server}})",
           "refId": "A"
         },
         {
@@ -4238,7 +4238,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "expr": "rate(pgexporter_pg_stat_checkpointer_slru_written[5m])",
-          "legendFormat": "SLRU buffers written",
+          "legendFormat": "SLRU buffers written ({{server}})",
           "refId": "B"
         }
       ],
