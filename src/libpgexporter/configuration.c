@@ -95,12 +95,13 @@ static int as_logging_rotation_age(char* str, pgexporter_time_t* time);
 static int as_milliseconds(char* str, pgexporter_time_t* time, pgexporter_time_t default_age);
 static int as_bytes(char* str, long* bytes, long default_bytes);
 static int as_endpoints(char* str, struct configuration* config, bool reload);
-static bool check_restart_required(struct configuration* config, struct configuration* reload);
-static int transfer_configuration(struct configuration* config, struct configuration* reload);
+static bool check_restart_required(struct configuration* config, struct configuration* reload, bool check_metrics_path);
+static int transfer_configuration(struct configuration* config, struct configuration* reload, bool copy_metrics);
 static void copy_server(struct server* dst, struct server* src);
 static void copy_server_config(struct server* dst, struct server* src);
 static void copy_user(struct user* dst, struct user* src);
 static void copy_promethus(struct prometheus* dst, struct prometheus* src);
+static void cleanup_conf_set_temp_metrics(struct configuration* temp_config);
 static void copy_endpoint(struct endpoint* dst, struct endpoint* src);
 static int restart_int(char* name, int e, int n);
 static int restart_string(char* name, char* e, char* n);
@@ -2577,7 +2578,7 @@ pgexporter_reload_configuration(bool* r)
       goto error;
    }
 
-   int transfer_result = transfer_configuration(config, reload);
+   int transfer_result = transfer_configuration(config, reload, true);
    *r = (transfer_result == 1);
 
    /* Free Old Query Alts AVL Tree */
@@ -3028,13 +3029,6 @@ copy_configuration_values(struct configuration* dst, struct configuration* src)
       copy_user(dst->admins + i, src->admins + i);
    }
    dst->number_of_admins = src->number_of_admins;
-
-   /* Copy prometheus metrics configuration */
-   for (int i = 0; i < src->number_of_metrics; i++)
-   {
-      copy_promethus(dst->prometheus + i, src->prometheus + i);
-   }
-   dst->number_of_metrics = src->number_of_metrics;
 
    /* Copy alerts */
    for (int i = 0; i < src->number_of_alerts; i++)
@@ -4199,7 +4193,7 @@ pgexporter_conf_set(SSL* ssl __attribute__((unused)), int client_fd, uint8_t com
    }
 
    // Atomically check restart requirement and apply changes via transfer_configuration
-   int transfer_result = transfer_configuration(current_config, temp_config);
+   int transfer_result = transfer_configuration(current_config, temp_config, false);
    *restart_required = (transfer_result == 1);
 
    end_time = time(NULL);
@@ -4273,6 +4267,7 @@ pgexporter_conf_set(SSL* ssl __attribute__((unused)), int client_fd, uint8_t com
    elapsed = NULL;
    if (temp_shmem != NULL)
    {
+      cleanup_conf_set_temp_metrics(temp_config);
       pgexporter_destroy_shared_memory(temp_shmem, temp_size);
       temp_shmem = NULL;
       temp_config = NULL;
@@ -4283,6 +4278,7 @@ error:
    free(elapsed);
    if (temp_shmem != NULL)
    {
+      cleanup_conf_set_temp_metrics(temp_config);
       pgexporter_destroy_shared_memory(temp_shmem, temp_size);
       temp_shmem = NULL;
       temp_config = NULL;
@@ -5547,12 +5543,16 @@ restart_server(struct server* new_srv, struct server* current_srv)
  * @return True if restart is required, false otherwise
  */
 static bool
-check_restart_required(struct configuration* config, struct configuration* reload)
+check_restart_required(struct configuration* config, struct configuration* reload, bool check_metrics_path)
 {
    bool restart = false;
 
    /* Network binding - all ports require restart */
    if (restart_string("host", config->host, reload->host))
+   {
+      restart = true;
+   }
+   if (check_metrics_path && restart_string("metrics_path", config->metrics_path, reload->metrics_path))
    {
       restart = true;
    }
@@ -5723,7 +5723,7 @@ check_restart_required(struct configuration* config, struct configuration* reloa
 }
 
 static int
-transfer_configuration(struct configuration* config, struct configuration* reload)
+transfer_configuration(struct configuration* config, struct configuration* reload, bool copy_metrics)
 {
    char* old_endpoints = NULL;
    char* new_endpoints = NULL;
@@ -5733,7 +5733,7 @@ transfer_configuration(struct configuration* config, struct configuration* reloa
 #endif
 
    /* Check if any parameter requires a restart before applying any changes */
-   if (check_restart_required(config, reload))
+   if (check_restart_required(config, reload, !copy_metrics))
    {
       pgexporter_log_warn("Configuration reload denied: restart required for one or more structural parameters. Running state preserved.");
 #ifdef HAVE_SYSTEMD
@@ -5922,17 +5922,20 @@ transfer_configuration(struct configuration* config, struct configuration* reloa
    }
    config->number_of_admins = reload->number_of_admins;
 
-   /* Prometheus */
-   memcpy(config->metrics_path, reload->metrics_path, MAX_PATH);
-   for (int i = 0; i < reload->number_of_metrics; i++)
+   if (copy_metrics)
    {
-      copy_promethus(&config->prometheus[i], &reload->prometheus[i]);
-   }
-   config->number_of_metrics = reload->number_of_metrics;
+      /* Prometheus */
+      memcpy(config->metrics_path, reload->metrics_path, MAX_PATH);
+      for (int i = 0; i < reload->number_of_metrics; i++)
+      {
+         copy_promethus(&config->prometheus[i], &reload->prometheus[i]);
+      }
+      config->number_of_metrics = reload->number_of_metrics;
 
-   /* Metric names list */
-   memcpy(config->metric_names, reload->metric_names, sizeof(config->metric_names));
-   config->number_of_metric_names = reload->number_of_metric_names;
+      /* Metric names list */
+      memcpy(config->metric_names, reload->metric_names, sizeof(config->metric_names));
+      config->number_of_metric_names = reload->number_of_metric_names;
+   }
 
    /* Alerts */
    memcpy(config->alerts_path, reload->alerts_path, MAX_PATH);
@@ -6073,6 +6076,22 @@ copy_promethus(struct prometheus* dst, struct prometheus* src)
    }
 
    pgexporter_copy_extension_query_alts(src->ext_root, &dst->ext_root);
+}
+
+static void
+cleanup_conf_set_temp_metrics(struct configuration* temp_config)
+{
+   if (temp_config == NULL)
+   {
+      return;
+   }
+
+   pgexporter_free_pg_query_alts(temp_config);
+   for (int i = 0; i < temp_config->number_of_metrics; i++)
+   {
+      pgexporter_free_extension_node_avl(&temp_config->prometheus[i].ext_root);
+   }
+   pgexporter_free_extension_query_alts(temp_config);
 }
 
 static void
