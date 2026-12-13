@@ -1176,6 +1176,48 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST(test_http_header_with_large_coalesced_body)
+{
+   int status;
+   struct http* connection = NULL;
+   struct http_request* request = NULL;
+   struct http_response* response = NULL;
+   const char* header = "HTTP/1.1 200 OK\r\nContent-Length: 4200\r\n\r\n";
+   size_t header_len = strlen(header);
+   size_t body_len = 4200;
+   char* full_response = NULL;
+
+   full_response = malloc(header_len + body_len + 1);
+   MCTF_ASSERT_PTR_NONNULL(full_response, cleanup, "failed to allocate response buffer");
+   memcpy(full_response, header, header_len);
+   memset(full_response + header_len, 'a', body_len);
+   full_response[header_len + body_len] = '\0';
+
+   MCTF_ASSERT(start_echo_server(9999, full_response) == 0, cleanup, "failed to start echo server");
+   MCTF_ASSERT(pgexporter_http_create("localhost", 9999, false, NULL, NULL, NULL, &connection) == 0,
+               cleanup, "failed to establish connection");
+   MCTF_ASSERT(pgexporter_http_request_create(PGEXPORTER_HTTP_GET, "/test", &request) == 0,
+               cleanup, "failed to create request");
+
+   status = pgexporter_http_invoke(connection, request, &response);
+   MCTF_ASSERT_INT_EQ(status, PGEXPORTER_HTTP_STATUS_OK, cleanup,
+                      "valid response with coalesced body > MAX_HEADER_SIZE should succeed");
+   MCTF_ASSERT_PTR_NONNULL(response, cleanup, "response should not be NULL");
+   MCTF_ASSERT_INT_EQ((int)response->payload.data_size, (int)body_len, cleanup,
+                      "response body size should match Content-Length");
+   MCTF_ASSERT_PTR_NONNULL(response->payload.data, cleanup, "response payload data should not be NULL");
+   MCTF_ASSERT(((char*)response->payload.data)[0] == 'a' && ((char*)response->payload.data)[body_len - 1] == 'a',
+               cleanup, "response payload contents should match");
+
+cleanup:
+   free(full_response);
+   pgexporter_http_request_destroy(request);
+   pgexporter_http_response_destroy(response);
+   pgexporter_http_destroy(connection);
+   stop_echo_server();
+   MCTF_FINISH();
+}
+
 /* Must run last: shuts down the daemon. Defined last so it registers last and runs last. */
 MCTF_TEST(test_http_shutdown)
 {
