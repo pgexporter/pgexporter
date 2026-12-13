@@ -685,12 +685,18 @@ http_read_response_header(SSL* ssl, int socket,
       *header_text = appended;
       total += (size_t)bytes_read;
 
-      if (total > MAX_HEADER_SIZE)
+      end = strstr(*header_text, "\r\n\r\n");
+      if (end != NULL)
+      {
+         if ((size_t)((end - *header_text) + 4) > MAX_HEADER_SIZE)
+         {
+            goto error;
+         }
+      }
+      else if (total > MAX_HEADER_SIZE)
       {
          goto error;
       }
-
-      end = strstr(*header_text, "\r\n\r\n");
    }
 
    // store the rest as body/data of the http request
