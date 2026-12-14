@@ -340,6 +340,147 @@ cleanup:
 }
 
 /**
+ * Test: pgexporter_bind_unix_socket rejects a socket path that doesn't fit
+ * in sun_path instead of binding and chmod'ing a truncated path.
+ */
+MCTF_TEST(test_connection_bind_unix_socket_path_too_long)
+{
+   int fd = -1;
+   int ret;
+   char tmp_dir[] = "/tmp/pgexporter_sock_long_XXXXXX";
+   char dir[MAX_PATH];
+   char path[MAX_PATH];
+   size_t lengths[] = {100, 106};
+   struct stat st;
+   struct sockaddr_un addr;
+   struct configuration* test_config = NULL;
+   void* old_shmem = shmem;
+
+   memset(dir, 0, sizeof(dir));
+
+   test_config = (struct configuration*)calloc(1, sizeof(struct configuration));
+   MCTF_ASSERT_PTR_NONNULL(test_config, cleanup, "calloc for test_config should succeed");
+   test_config->backlog = 5;
+   shmem = test_config;
+
+   MCTF_ASSERT_PTR_NONNULL(mkdtemp(tmp_dir), cleanup, "mkdtemp should succeed");
+
+   for (size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++)
+   {
+      /* A directory path of lengths[i] characters */
+      memset(dir, 0, sizeof(dir));
+      pgexporter_snprintf(dir, sizeof(dir), "%s/", tmp_dir);
+      memset(dir + strlen(dir), 'a', lengths[i] - strlen(dir));
+      MCTF_ASSERT_INT_EQ(mkdir(dir, S_IRWXU), 0, cleanup, "mkdir should succeed");
+
+      ret = pgexporter_bind_unix_socket(dir, ".s.pgexporter", &fd);
+      MCTF_ASSERT(ret != 0, cleanup, "Binding a too long socket path should fail");
+      MCTF_ASSERT_INT_EQ(fd, -1, cleanup, "fd should be -1 on failure");
+
+      MCTF_ASSERT_INT_EQ(stat(dir, &st), 0, cleanup, "stat on directory should succeed");
+      MCTF_ASSERT_INT_EQ(st.st_mode & 0777, S_IRWXU, cleanup, "Directory permissions must not change");
+
+      /* Nothing may be created in or next to the directory */
+      MCTF_ASSERT_INT_EQ(rmdir(dir), 0, cleanup, "Directory should stay empty");
+      MCTF_ASSERT_INT_EQ(rmdir(tmp_dir), 0, cleanup, "Parent directory should stay empty");
+      MCTF_ASSERT_INT_EQ(mkdir(tmp_dir, S_IRWXU), 0, cleanup, "mkdir should succeed");
+      memset(dir, 0, sizeof(dir));
+   }
+
+cleanup:
+   if (fd >= 0)
+   {
+      close(fd);
+   }
+   if (strlen(dir) > 0)
+   {
+      /* Remove what a truncated bind may have left behind */
+      chmod(dir, S_IRWXU);
+      pgexporter_snprintf(path, sizeof(path), "%s/.s.pgexporter", dir);
+      path[sizeof(addr.sun_path) - 1] = '\0';
+      unlink(path);
+      pgexporter_snprintf(path, sizeof(path), "%s/.s.pgexporter", dir);
+      path[106] = '\0';
+      unlink(path);
+      rmdir(dir);
+   }
+   rmdir(tmp_dir);
+   shmem = old_shmem;
+   free(test_config);
+   MCTF_FINISH();
+}
+
+/**
+ * Test: pgexporter_bind_unix_socket binds the longest path that fits in
+ * sun_path at its full name, and rejects one character more.
+ */
+MCTF_TEST(test_connection_bind_unix_socket_path_boundary)
+{
+   int fd = -1;
+   int ret;
+   char base[] = "/tmp/pgexporter_sock_edge_XXXXXX";
+   char dir[MAX_PATH];
+   char path[MAX_PATH];
+   const char* file = ".s.pgexporter";
+   size_t max_total = sizeof(((struct sockaddr_un*)NULL)->sun_path) - 1;
+   struct configuration* test_config = NULL;
+   void* old_shmem = shmem;
+
+   memset(dir, 0, sizeof(dir));
+   memset(path, 0, sizeof(path));
+
+   test_config = (struct configuration*)calloc(1, sizeof(struct configuration));
+   MCTF_ASSERT_PTR_NONNULL(test_config, cleanup, "calloc for test_config should succeed");
+   test_config->backlog = 5;
+   shmem = test_config;
+
+   MCTF_ASSERT_PTR_NONNULL(mkdtemp(base), cleanup, "mkdtemp should succeed");
+
+   /* A directory whose path plus "/" plus the file name is max_total characters */
+   pgexporter_snprintf(dir, sizeof(dir), "%s/", base);
+   memset(dir + strlen(dir), 'a', max_total - strlen(file) - 1 - strlen(dir));
+   MCTF_ASSERT_INT_EQ(mkdir(dir, S_IRWXU), 0, cleanup, "mkdir should succeed");
+   MCTF_ASSERT_INT_EQ((int)(strlen(dir) + 1 + strlen(file)), (int)max_total, cleanup, "path must be the longest that fits");
+
+   ret = pgexporter_bind_unix_socket(dir, file, &fd);
+   MCTF_ASSERT_INT_EQ(ret, 0, cleanup, "Binding the longest path that fits should succeed");
+
+   pgexporter_snprintf(path, sizeof(path), "%s/%s", dir, file);
+   MCTF_ASSERT_INT_EQ(access(path, F_OK), 0, cleanup, "The socket must be at the full path, not a cut one");
+
+   close(fd);
+   fd = -1;
+   unlink(path);
+   MCTF_ASSERT_INT_EQ(rmdir(dir), 0, cleanup, "Directory should be empty");
+
+   /* One character more must be rejected */
+   pgexporter_snprintf(dir, sizeof(dir), "%s/", base);
+   memset(dir + strlen(dir), 'a', max_total - strlen(file) - strlen(dir));
+   MCTF_ASSERT_INT_EQ(mkdir(dir, S_IRWXU), 0, cleanup, "mkdir should succeed");
+   MCTF_ASSERT_INT_EQ((int)(strlen(dir) + 1 + strlen(file)), (int)max_total + 1, cleanup, "path must be one too long");
+
+   ret = pgexporter_bind_unix_socket(dir, file, &fd);
+   MCTF_ASSERT(ret != 0, cleanup, "Binding a path one character too long should fail");
+
+cleanup:
+   if (fd >= 0)
+   {
+      close(fd);
+   }
+   if (strlen(dir) > 0)
+   {
+      pgexporter_snprintf(path, sizeof(path), "%s/%s", dir, file);
+      path[max_total] = '\0';
+      unlink(path);
+      rmdir(dir);
+   }
+   rmdir(base);
+   shmem = old_shmem;
+   free(test_config);
+   MCTF_FINISH();
+}
+
+/**
  * Test: pgexporter_bind_unix_socket error cleanup on invalid directory.
  */
 MCTF_TEST(test_connection_bind_unix_socket_error_cleanup)
