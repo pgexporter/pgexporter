@@ -633,6 +633,59 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST(test_configuration_json_optional_bool)
+{
+   FILE* file = NULL;
+   char path[] = "/tmp/pgexporter_test_json_optional_XXXXXX";
+   int fd = -1;
+   void* shmem = NULL;
+   struct configuration* config = NULL;
+   int number_of_metrics = 0;
+
+   fd = mkstemp(path);
+   MCTF_ASSERT(fd != -1, cleanup, "mkstemp failed for the scratch JSON file");
+
+   file = fdopen(fd, "w");
+   MCTF_ASSERT_PTR_NONNULL(file, cleanup, "fdopen failed for the scratch JSON file");
+
+   fprintf(file, "{\"metrics\": [\n");
+   fprintf(file, "  {\"tag\": \"optional_bool\", \"collector\": \"test\", \"optional\": true,\n");
+   fprintf(file, "   \"queries\": [{\"query\": \"SELECT 1;\", \"version\": 10, \"columns\": [{\"type\": \"gauge\"}]}]},\n");
+   fprintf(file, "  {\"tag\": \"optional_string\", \"collector\": \"test\", \"optional\": \"true\",\n");
+   fprintf(file, "   \"queries\": [{\"query\": \"SELECT 1;\", \"version\": 10, \"columns\": [{\"type\": \"gauge\"}]}]},\n");
+   fprintf(file, "  {\"tag\": \"optional_false\", \"collector\": \"test\", \"optional\": false,\n");
+   fprintf(file, "   \"queries\": [{\"query\": \"SELECT 1;\", \"version\": 10, \"columns\": [{\"type\": \"gauge\"}]}]}\n");
+   fprintf(file, "]}\n");
+   fclose(file);
+   file = NULL;
+
+   MCTF_ASSERT(pgexporter_create_shared_memory(sizeof(struct configuration), HUGEPAGE_OFF, &shmem) == 0,
+               cleanup, "failed to create shared memory for the test configuration");
+   MCTF_ASSERT_PTR_NONNULL(shmem, cleanup, "shared memory pointer is NULL");
+
+   pgexporter_init_configuration(shmem);
+   config = (struct configuration*)shmem;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_read_json(config, config->prometheus, 0, path, &number_of_metrics), 0,
+                      cleanup, "pgexporter_read_json should load metrics with a bool optional");
+   MCTF_ASSERT_INT_EQ(number_of_metrics, 3, cleanup, "expected 3 metrics");
+   MCTF_ASSERT(config->prometheus[0].optional, cleanup, "\"optional\": true should mark the metric optional");
+   MCTF_ASSERT(config->prometheus[1].optional, cleanup, "\"optional\": \"true\" should mark the metric optional");
+   MCTF_ASSERT(!config->prometheus[2].optional, cleanup, "\"optional\": false should not mark the metric optional");
+
+cleanup:
+   if (file != NULL)
+   {
+      fclose(file);
+   }
+   if (shmem != NULL)
+   {
+      pgexporter_destroy_shared_memory(shmem, sizeof(struct configuration));
+   }
+   unlink(path);
+   MCTF_FINISH();
+}
+
 MCTF_TEST(test_configuration_as_int_rejects_unrepresentable)
 {
    /* Regression test for as_int() accepting values outside the int range.

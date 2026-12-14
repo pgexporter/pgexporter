@@ -612,17 +612,15 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
          current_metric->exec_on_all_dbs = false;
       }
 
-      if (has_value(metric, "optional"))
+      enum value_type optional_type = ValueNone;
+      uintptr_t optional = pgexporter_json_get_typed(metric, "optional", &optional_type);
+      if (optional_type == ValueBool)
       {
-         char* optional = (char*)pgexporter_json_get(metric, "optional");
-         if (!strcmp("true", optional))
-         {
-            current_metric->optional = true;
-         }
-         else
-         {
-            current_metric->optional = false;
-         }
+         current_metric->optional = (bool)optional;
+      }
+      else if (optional_type == ValueString && optional != 0 && !strcmp("true", (char*)optional))
+      {
+         current_metric->optional = true;
       }
       else
       {
