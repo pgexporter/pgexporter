@@ -633,7 +633,7 @@ static int
 add_user(char* users_path, char* username, char* password, bool generate_pwd, int pwd_length, int32_t output_format)
 {
    FILE* users_file = NULL;
-   char line[MISC_LENGTH];
+   char line[MAX_USER_LINE_LENGTH];
    char* entry = NULL;
    char* master_key = NULL;
    char* ptr = NULL;
@@ -961,8 +961,8 @@ update_user(char* users_path, char* username, char* password, bool generate_pwd,
    FILE* users_file = NULL;
    FILE* users_file_tmp = NULL;
    char tmpfilename[MAX_PATH];
-   char line[MISC_LENGTH];
-   char line_copy[MISC_LENGTH];
+   char line[MAX_USER_LINE_LENGTH];
+   char line_copy[MAX_USER_LINE_LENGTH];
    char* entry = NULL;
    char* master_key = NULL;
    char* ptr = NULL;
@@ -1314,8 +1314,8 @@ remove_user(char* users_path, char* username, int32_t output_format)
    FILE* users_file = NULL;
    FILE* users_file_tmp = NULL;
    char tmpfilename[MAX_PATH];
-   char line[MISC_LENGTH];
-   char line_copy[MISC_LENGTH];
+   char line[MAX_USER_LINE_LENGTH];
+   char line_copy[MAX_USER_LINE_LENGTH];
    char* ptr = NULL;
    char un[MAX_USERNAME_LENGTH];
    bool found = false;
@@ -1462,7 +1462,7 @@ static int
 list_users(char* users_path, int32_t output_format)
 {
    FILE* users_file = NULL;
-   char line[MISC_LENGTH];
+   char line[MAX_USER_LINE_LENGTH];
    char* ptr = NULL;
    struct json* j = NULL;
    struct json* outcome = NULL;
@@ -1591,7 +1591,7 @@ create_response(char* users_path, struct json* json, struct json** response)
    struct json* r = NULL;
    struct json* users = NULL;
    FILE* users_file = NULL;
-   char line[MISC_LENGTH];
+   char line[MAX_USER_LINE_LENGTH];
    char* ptr = NULL;
 
    *response = NULL;
