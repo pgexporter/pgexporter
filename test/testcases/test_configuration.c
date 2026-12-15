@@ -201,6 +201,84 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST(test_configuration_accept_bytes)
+{
+   pgexporter_test_setup();
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "0", 0) == 0,
+               cleanup, "conf set failed for metrics_cache_max_size=0");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "512", 512) == 0,
+               cleanup, "conf set failed for metrics_cache_max_size=512");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "512b", 512) == 0,
+               cleanup, "conf set failed for metrics_cache_max_size=512b");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "2k", 2 * 1024) == 0,
+               cleanup, "conf set failed for metrics_cache_max_size=2k");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "2KB", 2 * 1024) == 0,
+               cleanup, "conf set failed for metrics_cache_max_size=2KB");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "4M", 4 * 1024 * 1024) == 0,
+               cleanup, "conf set failed for metrics_cache_max_size=4M");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "4mb", 4 * 1024 * 1024) == 0,
+               cleanup, "conf set failed for metrics_cache_max_size=4mb");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "1G", 1024LL * 1024 * 1024) == 0,
+               cleanup, "conf set failed for metrics_cache_max_size=1G");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "1GB", 1024LL * 1024 * 1024) == 0,
+               cleanup, "conf set failed for metrics_cache_max_size=1GB");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_ok(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "0", 0) == 0,
+               cleanup, "conf set failed to reset metrics_cache_max_size=0");
+
+cleanup:
+   pgexporter_test_teardown();
+   MCTF_FINISH();
+}
+
+MCTF_TEST_NEGATIVE(test_configuration_reject_invalid_bytes)
+{
+   pgexporter_test_setup();
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "10x") == 0,
+               cleanup, "expected conf set to fail for invalid suffix 10x");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "10TB") == 0,
+               cleanup, "expected conf set to fail for unsupported suffix 10TB");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "10foo") == 0,
+               cleanup, "expected conf set to fail for invalid suffix 10foo");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "10MBB") == 0,
+               cleanup, "expected conf set to fail for repeated byte suffix 10MBB");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "10BB") == 0,
+               cleanup, "expected conf set to fail for repeated byte suffix 10BB");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "10M5") == 0,
+               cleanup, "expected conf set to fail for digits after suffix 10M5");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "M10") == 0,
+               cleanup, "expected conf set to fail for leading suffix M10");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "-1M") == 0,
+               cleanup, "expected conf set to fail for negative value -1M");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "10 M") == 0,
+               cleanup, "expected conf set to fail for space between number and unit");
+
+   MCTF_ASSERT(pgexporter_test_assert_conf_set_fail(CONFIGURATION_ARGUMENT_METRICS_CACHE_MAX_SIZE, "abc") == 0,
+               cleanup, "expected conf set to fail for non-numeric value abc");
+
+cleanup:
+   pgexporter_test_teardown();
+   MCTF_FINISH();
+}
+
 MCTF_TEST(test_configuration_get_returns_set_values)
 {
    pgexporter_test_setup();

@@ -5315,10 +5315,11 @@ error:
 static int
 as_bytes(char* str, long* bytes, long default_bytes)
 {
-   int multiplier = 1;
+   long multiplier = 1;
    int index;
    char value[MISC_LENGTH];
    bool multiplier_set = false;
+   bool byte_suffix_set = false;
    long l_value = default_bytes;
 
    if (is_empty_string(str))
@@ -5330,42 +5331,51 @@ as_bytes(char* str, long* bytes, long default_bytes)
    index = 0;
    for (size_t i = 0; i < strlen(str); i++)
    {
-      if (isdigit(str[i]))
+      if (isdigit((unsigned char)str[i]))
       {
+         if (multiplier_set || index >= (int)sizeof(value) - 1)
+         {
+            goto error;
+         }
          value[index++] = str[i];
       }
-      else if (isalpha(str[i]) && multiplier_set)
+      else if (isalpha((unsigned char)str[i]) && multiplier_set)
       {
-         // allow a 'B' suffix on a multiplier
+         // allow a single 'B' suffix on a multiplier
          // like for instance 'MB', but don't allow it
-         // for bytes themselves ('BB')
-         if (multiplier == 1 || (str[i] != 'b' && str[i] != 'B'))
+         // for bytes themselves ('BB') or repeated ('MBB')
+         if (multiplier == 1 || byte_suffix_set || (str[i] != 'b' && str[i] != 'B'))
          {
             // another non-digit char not allowed
             goto error;
          }
+         byte_suffix_set = true;
       }
-      else if (isalpha(str[i]) && !multiplier_set)
+      else if (isalpha((unsigned char)str[i]) && !multiplier_set)
       {
          if (str[i] == 'M' || str[i] == 'm')
          {
-            multiplier = 1024 * 1024;
+            multiplier = 1024L * 1024L;
             multiplier_set = true;
          }
          else if (str[i] == 'G' || str[i] == 'g')
          {
-            multiplier = 1024 * 1024 * 1024;
+            multiplier = 1024L * 1024L * 1024L;
             multiplier_set = true;
          }
          else if (str[i] == 'K' || str[i] == 'k')
          {
-            multiplier = 1024;
+            multiplier = 1024L;
             multiplier_set = true;
          }
          else if (str[i] == 'B' || str[i] == 'b')
          {
             multiplier = 1;
             multiplier_set = true;
+         }
+         else
+         {
+            goto error;
          }
       }
       else
@@ -5379,8 +5389,8 @@ as_bytes(char* str, long* bytes, long default_bytes)
    if (!as_long(value, &l_value))
    {
       // sanity check: the value
-      // must be a positive number!
-      if (l_value >= 0)
+      // must be a positive number and not overflow!
+      if (l_value >= 0 && l_value <= LONG_MAX / multiplier)
       {
          *bytes = l_value * multiplier;
       }
