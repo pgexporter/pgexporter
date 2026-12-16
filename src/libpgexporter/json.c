@@ -419,6 +419,14 @@ parse_string(char* str, uint64_t len, uint64_t* index, struct json** obj)
          }
          else if (str[idx] == '}')
          {
+            if (o->type == JSONUnknown)
+            {
+               o->type = JSONItem;
+               if (pgexporter_art_create((struct art**)&o->elements))
+               {
+                  goto error;
+               }
+            }
             idx++;
             break;
          }
@@ -501,6 +509,14 @@ parse_string(char* str, uint64_t len, uint64_t* index, struct json** obj)
          }
          else if (str[idx] == ']')
          {
+            if (o->type == JSONUnknown)
+            {
+               o->type = JSONArray;
+               if (pgexporter_deque_create(false, (struct deque**)&o->elements))
+               {
+                  goto error;
+               }
+            }
             idx++;
             break;
          }
