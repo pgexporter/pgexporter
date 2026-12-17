@@ -3599,12 +3599,24 @@ pgexporter_time_format(pgexporter_time_t t, enum pgexporter_time_format_t fmt, c
    if (fmt == FORMAT_TIME_TIMESTAMP)
    {
       /* Format as ISO 8601 UTC timestamp */
-      time_t secs = (time_t)(t.ms / 1000);
+      int64_t secs_i64 = t.ms / 1000;
       int ms_remainder = (int)(t.ms % 1000);
+      if (ms_remainder < 0)
+      {
+         ms_remainder += 1000;
+         secs_i64 -= 1;
+      }
+      time_t secs = (time_t)secs_i64;
       struct tm tm_buf;
-      gmtime_r(&secs, &tm_buf);
-      strftime(str, 48, "%Y-%m-%dT%H:%M:%S", &tm_buf);
-      sprintf(str + strlen(str), ".%03dZ", ms_remainder);
+      if (gmtime_r(&secs, &tm_buf) == NULL)
+      {
+         free(str);
+         return 1;
+      }
+      char rest[32];
+      memset(rest, 0, sizeof(rest));
+      strftime(rest, sizeof(rest), "-%m-%dT%H:%M:%S", &tm_buf);
+      snprintf(str, 64, "%04d%s.%03dZ", tm_buf.tm_year + 1900, rest, ms_remainder);
    }
    else
    {
