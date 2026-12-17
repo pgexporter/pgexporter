@@ -995,3 +995,34 @@ cleanup:
    pgexporter_free_message(extracted);
    MCTF_FINISH();
 }
+
+MCTF_TEST(test_pgexporter_time_format_timestamp)
+{
+   char* output = NULL;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_time_format((pgexporter_time_t){.ms = 0}, FORMAT_TIME_TIMESTAMP, &output), 0, cleanup,
+                      "epoch timestamp format failed");
+   MCTF_ASSERT_STR_EQ(output, "1970-01-01T00:00:00.000Z", cleanup, "epoch timestamp mismatch");
+   free(output);
+   output = NULL;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_time_format((pgexporter_time_t){.ms = -500}, FORMAT_TIME_TIMESTAMP, &output), 0, cleanup,
+                      "sub-second pre-epoch timestamp format failed");
+   MCTF_ASSERT_STR_EQ(output, "1969-12-31T23:59:59.500Z", cleanup, "sub-second pre-epoch timestamp mismatch");
+   free(output);
+   output = NULL;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_time_format((pgexporter_time_t){.ms = -1500}, FORMAT_TIME_TIMESTAMP, &output), 0, cleanup,
+                      "pre-epoch timestamp format failed");
+   MCTF_ASSERT_STR_EQ(output, "1969-12-31T23:59:58.500Z", cleanup, "pre-epoch timestamp mismatch");
+   free(output);
+   output = NULL;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_time_format((pgexporter_time_t){.ms = -30610224000001LL}, FORMAT_TIME_TIMESTAMP, &output), 0, cleanup,
+                      "pre-1000 timestamp format failed");
+   MCTF_ASSERT_STR_EQ(output, "0999-12-31T23:59:59.999Z", cleanup, "pre-1000 timestamp mismatch");
+
+cleanup:
+   free(output);
+   MCTF_FINISH();
+}
