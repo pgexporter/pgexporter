@@ -1133,6 +1133,56 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST_NEGATIVE(test_http_chunked_invalid_chunk_size)
+{
+   struct http_response* response = NULL;
+   const char* invalid_responses[] = {
+      "HTTP/1.1 200 OK\r\n"
+      "Transfer-Encoding: chunked\r\n"
+      "Connection: close\r\n"
+      "\r\n"
+      "xyz\r\n"
+      "0\r\n"
+      "\r\n",
+      "HTTP/1.1 200 OK\r\n"
+      "Transfer-Encoding: chunked\r\n"
+      "Connection: close\r\n"
+      "\r\n"
+      "\r\n"
+      "0\r\n"
+      "\r\n",
+      "HTTP/1.1 200 OK\r\n"
+      "Transfer-Encoding: chunked\r\n"
+      "Connection: close\r\n"
+      "\r\n"
+      "5xyz\r\n"
+      "Hello\r\n"
+      "0\r\n"
+      "\r\n",
+      "HTTP/1.1 200 OK\r\n"
+      "Transfer-Encoding: chunked\r\n"
+      "Connection: close\r\n"
+      "\r\n"
+      "5 xyz\r\n"
+      "Hello\r\n"
+      "0\r\n"
+      "\r\n",
+   };
+
+   for (size_t i = 0; i < sizeof(invalid_responses) / sizeof(invalid_responses[0]); i++)
+   {
+      int status = run_split_chunk_case(invalid_responses[i], "", NULL, &response);
+      MCTF_ASSERT_INT_EQ(status, PGEXPORTER_HTTP_STATUS_ERROR, cleanup,
+                         "invalid chunk size must be reported as an error");
+      pgexporter_http_response_destroy(response);
+      response = NULL;
+   }
+
+cleanup:
+   pgexporter_http_response_destroy(response);
+   MCTF_FINISH();
+}
+
 MCTF_TEST_NEGATIVE(test_http_header_read_failure_no_double_free)
 {
    int status;

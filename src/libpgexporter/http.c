@@ -36,6 +36,7 @@
 #include <utils.h>
 
 /* system */
+#include <ctype.h>
 #include <errno.h>
 #include <string.h>
 #include <strings.h>
@@ -763,6 +764,7 @@ http_read_chunked_body(SSL* ssl, int socket, struct http_response* http_response
       // read chunk size line
       char chunk_size_line[32] = {0};
       int line_pos = 0;
+      bool saw_lf = false;
 
       while (line_pos < (int)sizeof(chunk_size_line) - 1)
       {
@@ -781,12 +783,35 @@ http_read_chunked_body(SSL* ssl, int socket, struct http_response* http_response
             goto error;
 
          if (c == '\n')
+         {
+            saw_lf = true;
             break;
+         }
          if (c != '\r')
             chunk_size_line[line_pos++] = c;
       }
 
-      size_t chunk_size = strtoul(chunk_size_line, NULL, 16);
+      if (!saw_lf || !isxdigit((unsigned char)chunk_size_line[0]))
+      {
+         goto error;
+      }
+
+      char* endptr = NULL;
+      errno = 0;
+      unsigned long parsed_size = strtoul(chunk_size_line, &endptr, 16);
+      if (errno == ERANGE || endptr == chunk_size_line)
+      {
+         goto error;
+      }
+      while (*endptr == ' ' || *endptr == '\t')
+      {
+         endptr++;
+      }
+      if (*endptr != '\0' && *endptr != ';')
+      {
+         goto error;
+      }
+      size_t chunk_size = (size_t)parsed_size;
 
       // last chunk
       // we read 2 bytes here cause the \r\n
