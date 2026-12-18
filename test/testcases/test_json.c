@@ -374,3 +374,21 @@ cleanup:
    pgexporter_json_destroy(arr);
    MCTF_FINISH();
 }
+
+MCTF_TEST(test_json_parse_rejects_unclosed)
+{
+   struct json* obj = NULL;
+
+   MCTF_ASSERT(pgexporter_json_parse_string("{\"a\":1", &obj) != 0, cleanup, "unclosed object must fail");
+   MCTF_ASSERT_PTR_NULL(obj, cleanup, "obj must remain NULL on unclosed object");
+
+   MCTF_ASSERT(pgexporter_json_parse_string("[1,2", &obj) != 0, cleanup, "unclosed array must fail");
+   MCTF_ASSERT_PTR_NULL(obj, cleanup, "obj must remain NULL on unclosed array");
+
+   MCTF_ASSERT(pgexporter_json_parse_string("{\"nested\":[1,2", &obj) != 0, cleanup, "unclosed nested array must fail");
+   MCTF_ASSERT_PTR_NULL(obj, cleanup, "obj must remain NULL on unclosed nested array");
+
+cleanup:
+   pgexporter_json_destroy(obj);
+   MCTF_FINISH();
+}
