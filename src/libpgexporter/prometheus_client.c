@@ -471,6 +471,11 @@ attributes_find_create(struct deque* definitions, struct deque* input,
          struct prometheus_attributes* a =
             (struct prometheus_attributes*)definition_iterator->value->data;
 
+         if (pgexporter_deque_size(a->attributes) != pgexporter_deque_size(input))
+         {
+            continue;
+         }
+
          if (pgexporter_deque_iterator_create(input, &input_iterator))
          {
             goto error;
@@ -486,14 +491,35 @@ attributes_find_create(struct deque* definitions, struct deque* input,
             }
          }
 
+         pgexporter_deque_iterator_destroy(input_iterator);
+         input_iterator = NULL;
+
+         if (match)
+         {
+            if (pgexporter_deque_iterator_create(a->attributes, &input_iterator))
+            {
+               goto error;
+            }
+
+            while (match && pgexporter_deque_iterator_next(input_iterator))
+            {
+               struct prometheus_attribute* i = (struct prometheus_attribute*)input_iterator->value->data;
+
+               if (!attributes_contains(input, i))
+               {
+                  match = false;
+               }
+            }
+
+            pgexporter_deque_iterator_destroy(input_iterator);
+            input_iterator = NULL;
+         }
+
          if (match)
          {
             *attributes = a;
             found = true;
          }
-
-         pgexporter_deque_iterator_destroy(input_iterator);
-         input_iterator = NULL;
       }
    }
 
