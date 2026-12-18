@@ -33,6 +33,9 @@
 #include <utils.h>
 #include <mctf.h>
 
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
@@ -241,5 +244,22 @@ cleanup:
       close(sv[1]);
    }
    pgexporter_memory_destroy();
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_message_malloc_alignment)
+{
+   struct message* msg = NULL;
+
+   MCTF_ASSERT(_Alignof(struct message) <= _Alignof(max_align_t), cleanup,
+               "struct message alignment exceeds max_align_t guaranteed by malloc()");
+
+   msg = malloc(sizeof(struct message));
+   MCTF_ASSERT_PTR_NONNULL(msg, cleanup, "malloc failed");
+   MCTF_ASSERT((uintptr_t)msg % _Alignof(struct message) == 0, cleanup,
+               "malloc() returned a pointer misaligned for struct message");
+
+cleanup:
+   free(msg);
    MCTF_FINISH();
 }
