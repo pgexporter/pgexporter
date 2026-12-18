@@ -703,6 +703,7 @@ username:
    }
 
    /* Verify */
+   fseek(users_file, 0, SEEK_SET);
    while (fgets(line, sizeof(line), users_file))
    {
       ptr = strtok(line, ":");
@@ -715,7 +716,7 @@ username:
       number_of_users++;
    }
 
-   if (number_of_users > NUMBER_OF_USERS)
+   if (number_of_users >= NUMBER_OF_USERS)
    {
       warnx("Too many users");
       goto error;
