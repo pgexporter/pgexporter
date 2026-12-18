@@ -374,3 +374,65 @@ cleanup:
    pgexporter_json_destroy(arr);
    MCTF_FINISH();
 }
+
+/* ------------------------------------------------------------------ */
+/* empty objects and arrays                                           */
+/* ------------------------------------------------------------------ */
+
+MCTF_TEST(test_json_parse_empty_containers)
+{
+   struct json* arr = NULL;
+   struct json* obj = NULL;
+   struct json* nested = NULL;
+   struct json* empty_tags = NULL;
+   struct json_iterator* iter = NULL;
+   char* arr_str = NULL;
+   char* obj_str = NULL;
+   char* nested_str = NULL;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_json_parse_string("[]", &arr), 0, cleanup, "parse_string empty array failed");
+   MCTF_ASSERT_PTR_NONNULL(arr, cleanup, "parsed empty array is NULL");
+   MCTF_ASSERT_INT_EQ(arr->type, JSONArray, cleanup, "empty array must have type JSONArray");
+   MCTF_ASSERT_INT_EQ((int)pgexporter_json_array_length(arr), 0, cleanup, "empty array length must be 0");
+
+   arr_str = pgexporter_json_to_string(arr, FORMAT_JSON_COMPACT, NULL, 0);
+   MCTF_ASSERT_PTR_NONNULL(arr_str, cleanup, "empty array to_string returned NULL");
+   MCTF_ASSERT_STR_EQ(arr_str, "[]", cleanup, "empty array must serialize to []");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_json_iterator_create(arr, &iter), 0, cleanup, "iterator create on empty array failed");
+   MCTF_ASSERT(!pgexporter_json_iterator_next(iter), cleanup, "empty array iterator must have no elements");
+   pgexporter_json_iterator_destroy(iter);
+   iter = NULL;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_json_parse_string("{}", &obj), 0, cleanup, "parse_string empty object failed");
+   MCTF_ASSERT_PTR_NONNULL(obj, cleanup, "parsed empty object is NULL");
+   MCTF_ASSERT_INT_EQ(obj->type, JSONItem, cleanup, "empty object must have type JSONItem");
+
+   obj_str = pgexporter_json_to_string(obj, FORMAT_JSON_COMPACT, NULL, 0);
+   MCTF_ASSERT_PTR_NONNULL(obj_str, cleanup, "empty object to_string returned NULL");
+   MCTF_ASSERT_STR_EQ(obj_str, "{}", cleanup, "empty object must serialize to {}");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_json_iterator_create(obj, &iter), 0, cleanup, "iterator create on empty object failed");
+   MCTF_ASSERT(!pgexporter_json_iterator_next(iter), cleanup, "empty object iterator must have no elements");
+   pgexporter_json_iterator_destroy(iter);
+   iter = NULL;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_json_parse_string("{\"tags\":[]}", &nested), 0, cleanup, "parse_string nested empty array failed");
+   empty_tags = (struct json*)pgexporter_json_get(nested, "tags");
+   MCTF_ASSERT_PTR_NONNULL(empty_tags, cleanup, "nested empty array is NULL");
+   MCTF_ASSERT_INT_EQ(empty_tags->type, JSONArray, cleanup, "nested empty array must have type JSONArray");
+
+   nested_str = pgexporter_json_to_string(nested, FORMAT_JSON_COMPACT, NULL, 0);
+   MCTF_ASSERT_PTR_NONNULL(nested_str, cleanup, "nested empty array to_string returned NULL");
+   MCTF_ASSERT_STR_EQ(nested_str, "{\"tags\":[]}", cleanup, "nested empty array must serialize to {\"tags\":[]}");
+
+cleanup:
+   pgexporter_json_iterator_destroy(iter);
+   free(arr_str);
+   free(obj_str);
+   free(nested_str);
+   pgexporter_json_destroy(arr);
+   pgexporter_json_destroy(obj);
+   pgexporter_json_destroy(nested);
+   MCTF_FINISH();
+}
