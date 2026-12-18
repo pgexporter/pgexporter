@@ -555,3 +555,69 @@ cleanup:
    pgexporter_test_config_restore();
    MCTF_FINISH();
 }
+
+MCTF_TEST(test_prometheus_client_subset_labels)
+{
+   struct configuration* config = NULL;
+   struct prometheus_bridge* bridge = NULL;
+   struct prometheus_metric* metric = NULL;
+   struct deque_iterator* iter = NULL;
+   int port = 0;
+   pid_t pid = -1;
+   int status = 0;
+   const char* values[3] = {"10", "20", "30"};
+   uint32_t expected_attrs[3] = {3, 2, 1};
+   int idx = 0;
+   const char* body =
+      "# HELP test_metric A test metric\n"
+      "# TYPE test_metric gauge\n"
+      "test_metric{server=\"primary\",db=\"app\"} 10\n"
+      "test_metric{server=\"primary\"} 20\n"
+      "test_metric 30\n";
+
+   pgexporter_test_config_save();
+   config = (struct configuration*)shmem;
+
+   pid = serve_metrics_once(body, &port);
+   MCTF_ASSERT(pid > 0, cleanup, "serve_metrics_once failed");
+
+   pgexporter_snprintf(config->endpoints[0].host, sizeof(config->endpoints[0].host), "127.0.0.1");
+   config->endpoints[0].port = port;
+   config->endpoints[0].tls = false;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_prometheus_client_create_bridge(&bridge), 0, cleanup, "create_bridge failed");
+   MCTF_ASSERT_INT_EQ(pgexporter_prometheus_client_get(0, bridge), 0, cleanup, "prometheus_client_get failed");
+
+   MCTF_ASSERT_INT_EQ(waitpid(pid, &status, 0), pid, cleanup, "waitpid failed");
+   pid = -1;
+
+   metric = (struct prometheus_metric*)pgexporter_art_search(bridge->metrics, "test_metric");
+   MCTF_ASSERT_PTR_NONNULL(metric, cleanup, "test_metric not found in bridge");
+   MCTF_ASSERT_INT_EQ((int)pgexporter_deque_size(metric->definitions), 3, cleanup, "expected 3 distinct label definitions");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_deque_iterator_create(metric->definitions, &iter), 0, cleanup, "iterator create failed");
+   while (pgexporter_deque_iterator_next(iter))
+   {
+      struct prometheus_attributes* attrs = (struct prometheus_attributes*)iter->value->data;
+      struct prometheus_value* val = NULL;
+
+      MCTF_ASSERT(idx < 3, cleanup, "unexpected extra definition");
+      MCTF_ASSERT_INT_EQ((int)pgexporter_deque_size(attrs->attributes), (int)expected_attrs[idx], cleanup, "unexpected attribute count");
+      MCTF_ASSERT_INT_EQ((int)pgexporter_deque_size(attrs->values), 1, cleanup, "expected 1 value per definition");
+
+      val = (struct prometheus_value*)pgexporter_deque_peek(attrs->values, NULL);
+      MCTF_ASSERT_PTR_NONNULL(val, cleanup, "missing value");
+      MCTF_ASSERT_INT_EQ(strcmp(val->value, values[idx]), 0, cleanup, "unexpected sample value");
+      idx++;
+   }
+
+cleanup:
+   pgexporter_deque_iterator_destroy(iter);
+   if (pid > 0)
+   {
+      waitpid(pid, &status, 0);
+   }
+   pgexporter_prometheus_client_destroy_bridge(bridge);
+   pgexporter_test_config_restore();
+   MCTF_FINISH();
+}
