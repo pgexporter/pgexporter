@@ -672,19 +672,17 @@ username:
       if (password == NULL)
       {
 password:
-         if (password != NULL)
+         if (do_free)
          {
             free(password);
-            password = NULL;
+            do_free = false;
          }
+         password = NULL;
 
          printf("Password : ");
          password = pgexporter_get_password();
+         do_free = password != NULL;
          printf("\n");
-      }
-      else
-      {
-         do_free = false;
       }
 
       // Validate password is valid UTF-8
