@@ -618,7 +618,7 @@ pgexporter_get_user_name(void)
 char*
 pgexporter_get_password(void)
 {
-   char p[MAX_PASSWORD_LENGTH];
+   char p[MAX_PASSWORD_LENGTH + 1];
    struct termios oldt, newt;
    int i = 0;
    int c;
@@ -633,9 +633,13 @@ pgexporter_get_password(void)
 
    tcsetattr(STDIN_FILENO, TCSANOW, &newt);
 
-   while ((c = getchar()) != '\n' && c != EOF && i < MAX_PASSWORD_LENGTH - 1)
+   while ((c = getchar()) != '\n' && c != EOF)
    {
-      p[i++] = c;
+      /* Keep one byte past the limit so callers reject the line, drop the rest */
+      if (i < MAX_PASSWORD_LENGTH)
+      {
+         p[i++] = c;
+      }
    }
    p[i] = '\0';
 
