@@ -682,7 +682,7 @@ config_set(const char* file_path, const char* section, const char* key, const ch
    {
       while (fgets(line_buf, sizeof(line_buf), file) != NULL && line_count < MAX_LINES)
       {
-         lines[line_count] = strdup(line_buf);
+         lines[line_count] = pgexporter_append(NULL, line_buf);
          if (lines[line_count] == NULL)
          {
             warnx("Out of memory");
@@ -760,7 +760,12 @@ config_set(const char* file_path, const char* section, const char* key, const ch
       free(lines[key_line]);
       char new_line[MAX_LINE_LENGTH];
       pgexporter_snprintf(new_line, sizeof(new_line), "%s = %s\n", key, value);
-      lines[key_line] = strdup(new_line);
+      lines[key_line] = pgexporter_append(NULL, new_line);
+      if (lines[key_line] == NULL)
+      {
+         warnx("Out of memory");
+         goto error;
+      }
    }
    else if (section_found)
    {
@@ -790,8 +795,13 @@ config_set(const char* file_path, const char* section, const char* key, const ch
       }
       char new_line[MAX_LINE_LENGTH];
       pgexporter_snprintf(new_line, sizeof(new_line), "%s = %s\n", key, value);
-      lines[insert_at] = strdup(new_line);
+      lines[insert_at] = pgexporter_append(NULL, new_line);
       line_count++;
+      if (lines[insert_at] == NULL)
+      {
+         warnx("Out of memory");
+         goto error;
+      }
    }
    else
    {
@@ -807,17 +817,32 @@ config_set(const char* file_path, const char* section, const char* key, const ch
          strcpy(last_line, lines[line_count - 1]);
          if (trim(last_line)[0] != '\0')
          {
-            lines[line_count++] = strdup("\n");
+            lines[line_count++] = pgexporter_append(NULL, "\n");
+            if (lines[line_count - 1] == NULL)
+            {
+               warnx("Out of memory");
+               goto error;
+            }
          }
       }
 
       char new_section[MISC_LENGTH];
       pgexporter_snprintf(new_section, sizeof(new_section), "[%s]\n", section);
-      lines[line_count++] = strdup(new_section);
+      lines[line_count++] = pgexporter_append(NULL, new_section);
+      if (lines[line_count - 1] == NULL)
+      {
+         warnx("Out of memory");
+         goto error;
+      }
 
       char new_line[MAX_LINE_LENGTH];
       pgexporter_snprintf(new_line, sizeof(new_line), "%s = %s\n", key, value);
-      lines[line_count++] = strdup(new_line);
+      lines[line_count++] = pgexporter_append(NULL, new_line);
+      if (lines[line_count - 1] == NULL)
+      {
+         warnx("Out of memory");
+         goto error;
+      }
    }
 
    /* Write back to file */
@@ -861,7 +886,6 @@ error:
    if (file != NULL)
    {
       fclose(file);
-      unlink(tmp_path);
    }
    return 1;
 }
@@ -897,10 +921,16 @@ config_del(const char* file_path, const char* section, const char* key)
 
    while (fgets(line_buf, sizeof(line_buf), file) != NULL && line_count < MAX_LINES)
    {
-      lines[line_count] = strdup(line_buf);
+      lines[line_count] = pgexporter_append(NULL, line_buf);
+      if (lines[line_count] == NULL)
+      {
+         warnx("Out of memory");
+         goto error;
+      }
       line_count++;
    }
    fclose(file);
+   file = NULL;
 
    for (int i = 0; i < line_count; i++)
    {
@@ -1002,6 +1032,10 @@ error:
    for (int i = 0; i < line_count; i++)
    {
       free(lines[i]);
+   }
+   if (file != NULL)
+   {
+      fclose(file);
    }
    return 1;
 }
