@@ -1234,7 +1234,17 @@ main(int argc, char** argv)
          exit(1);
       }
    }
-   if (yaml_path != NULL || json_path != NULL)
+   else if (strlen(config->metrics_path) > 0)
+   {
+      if (pgexporter_read_metrics_configuration(shmem))
+      {
+#ifdef HAVE_SYSTEMD
+         sd_notify(0, "STATUS=Invalid metrics YAML");
+#endif
+         exit(1);
+      }
+   }
+   if (strlen(config->metrics_path) > 0)
    {
       pgexporter_log_debug("Reading : %d metrics from path", config->number_of_metrics);
    }
