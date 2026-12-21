@@ -798,6 +798,7 @@ pgexporter_management_write_json(SSL* ssl, int socket, uint8_t compression, uint
       }
 
       free(transfer_buffer);
+      transfer_buffer = NULL;
       s = encoded;
       encoded = NULL;
    }
