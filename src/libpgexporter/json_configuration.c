@@ -106,7 +106,7 @@ static void free_json_metrics(json_metric_t** metrics, size_t n_metrics);
 static void free_json_config(json_config_t* config);
 
 // Extract the meaning of the `json_config` and load the metrics into `prometheus`
-static int semantics_json(struct prometheus* prometheus, int prometheus_idx, json_config_t* json_config);
+static int semantics_json(struct configuration* config, struct prometheus* prometheus, int prometheus_idx, json_config_t* json_config);
 
 // Read and parse a single JSON file into the prometheus metrics structure
 int pgexporter_read_json(struct configuration* config, struct prometheus* prometheus, int prometheus_idx, char* filename, int* number_of_metrics);
@@ -417,7 +417,7 @@ pgexporter_read_json(struct configuration* config, struct prometheus* prometheus
       return 1;
    }
 
-   ret = semantics_json(prometheus, prometheus_idx, &json_config);
+   ret = semantics_json(config, prometheus, prometheus_idx, &json_config);
 
    pgexporter_json_destroy(root);
    free_json_config(&json_config);
@@ -794,7 +794,7 @@ free_json_config(json_config_t* config)
 }
 
 static int
-semantics_json(struct prometheus* prometheus, int prometheus_idx, json_config_t* json_config)
+semantics_json(struct configuration* config, struct prometheus* prometheus, int prometheus_idx, json_config_t* json_config)
 {
    struct prometheus* prom = NULL;
 
@@ -975,7 +975,6 @@ semantics_json(struct prometheus* prometheus, int prometheus_idx, json_config_t*
                                    "_%s", column_metric_name);
             }
 
-            struct configuration* config = (struct configuration*)shmem;
             if (config->number_of_metric_names < NUMBER_OF_METRIC_NAMES)
             {
                pgexporter_snprintf(config->metric_names[config->number_of_metric_names],

@@ -158,7 +158,7 @@ static void free_yaml_queries(yaml_query_t** queries, size_t n_queries);
 static void free_yaml_columns(yaml_column_t** columns, size_t n_columns);
 
 // Extract the meaning of the `yaml_config` and load the metrics into `prometheus`
-static int semantics_yaml(struct prometheus* prometheus, int prometheus_idx, yaml_config_t* yaml_config);
+static int semantics_yaml(struct configuration* config, struct prometheus* prometheus, int prometheus_idx, yaml_config_t* yaml_config);
 
 // Extension helper functions
 static struct extension_metrics* search_or_add_extension(struct configuration* config, char* extension_name);
@@ -508,7 +508,7 @@ pgexporter_read_yaml_from_file_pointer(struct configuration* config, struct prom
    }
    else
    {
-      if (semantics_yaml(prometheus, prometheus_idx, &yaml_config))
+      if (semantics_yaml(config, prometheus, prometheus_idx, &yaml_config))
       {
          ret = 1;
          goto end;
@@ -1429,10 +1429,9 @@ free_yaml_columns(yaml_column_t** columns, size_t n_columns)
 }
 
 static int
-semantics_yaml(struct prometheus* prometheus, int prometheus_idx, yaml_config_t* yaml_config)
+semantics_yaml(struct configuration* config, struct prometheus* prometheus, int prometheus_idx, yaml_config_t* yaml_config)
 {
    struct prometheus* prom = NULL;
-   struct configuration* config = (struct configuration*)shmem;
 
    for (int i = 0; i < yaml_config->n_metrics; i++)
    {

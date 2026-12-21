@@ -36,6 +36,7 @@
 #include <json_configuration.h>
 #include <management.h>
 #include <network.h>
+#include <pg_query_alts.h>
 #include <shmem.h>
 #include <tsclient.h>
 #include <tscommon.h>
@@ -1003,4 +1004,131 @@ MCTF_TEST_NEGATIVE(test_configuration_conf_set_invalid_value)
 cleanup:
    pgexporter_test_teardown();
    MCTF_FINISH();
+}
+
+static int
+write_metrics_file(char* path, const char* content)
+{
+   int fd = -1;
+   FILE* file = NULL;
+
+   fd = mkstemp(path);
+   if (fd == -1)
+   {
+      return 1;
+   }
+
+   file = fdopen(fd, "w");
+   if (file == NULL)
+   {
+      close(fd);
+      return 1;
+   }
+
+   fputs(content, file);
+   fclose(file);
+
+   return 0;
+}
+
+static int
+read_metrics_file(bool json, struct configuration* config, int idx, char* path, int* number_of_metrics)
+{
+   int ret;
+   FILE* file = NULL;
+
+   if (json)
+   {
+      return pgexporter_read_json(config, config->prometheus, idx, path, number_of_metrics);
+   }
+
+   file = fopen(path, "r");
+   if (file == NULL)
+   {
+      return 1;
+   }
+
+   ret = pgexporter_read_yaml_from_file_pointer(config, config->prometheus, idx, number_of_metrics, file);
+   fclose(file);
+
+   return ret;
+}
+
+static int
+duplicate_metric_names(bool json)
+{
+   const char* yaml = "metrics:\n"
+                      "- tag: duplicate_metric\n"
+                      "  collector: test\n"
+                      "  queries:\n"
+                      "  - query: SELECT 1;\n"
+                      "    version: 10\n"
+                      "    columns:\n"
+                      "    - description: duplicate metric\n"
+                      "      type: gauge\n";
+   const char* json_content = "{\"metrics\": [{\"tag\": \"duplicate_metric\", \"collector\": \"test\", "
+                              "\"queries\": [{\"query\": \"SELECT 1;\", \"version\": 10, "
+                              "\"columns\": [{\"description\": \"duplicate metric\", \"type\": \"gauge\"}]}]}]}\n";
+   char first[] = "/tmp/pgexporter_test_duplicate_XXXXXX";
+   char second[] = "/tmp/pgexporter_test_duplicate_XXXXXX";
+   void* old_shmem = shmem;
+   void* running = NULL;
+   void* loading = NULL;
+   struct configuration* running_config = NULL;
+   struct configuration* loading_config = NULL;
+   int idx = 0;
+   int number_of_metrics = 0;
+
+   MCTF_ASSERT_INT_EQ(write_metrics_file(first, json ? json_content : yaml), 0, cleanup, "failed to write the first metrics file");
+   MCTF_ASSERT_INT_EQ(write_metrics_file(second, json ? json_content : yaml), 0, cleanup, "failed to write the second metrics file");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_create_shared_memory(sizeof(struct configuration), HUGEPAGE_OFF, &running), 0,
+                      cleanup, "failed to create shared memory for the running configuration");
+   MCTF_ASSERT_INT_EQ(pgexporter_create_shared_memory(sizeof(struct configuration), HUGEPAGE_OFF, &loading), 0,
+                      cleanup, "failed to create shared memory for the loaded configuration");
+
+   pgexporter_init_configuration(running);
+   pgexporter_init_configuration(loading);
+   running_config = (struct configuration*)running;
+   loading_config = (struct configuration*)loading;
+   shmem = running;
+
+   MCTF_ASSERT_INT_EQ(read_metrics_file(json, loading_config, 0, first, &number_of_metrics), 0,
+                      cleanup, "the first metrics file should load");
+   idx = number_of_metrics;
+   number_of_metrics = 0;
+
+   MCTF_ASSERT(read_metrics_file(json, loading_config, idx, second, &number_of_metrics) != 0,
+               cleanup, "a second file with the same metric should be refused");
+   MCTF_ASSERT_INT_EQ(running_config->number_of_metric_names, 0,
+                      cleanup, "loading a configuration should not change the running configuration");
+
+cleanup:
+   shmem = old_shmem;
+   if (loading_config != NULL)
+   {
+      loading_config->number_of_metrics = idx + number_of_metrics;
+      pgexporter_free_pg_query_alts(loading_config);
+   }
+   if (loading != NULL)
+   {
+      pgexporter_destroy_shared_memory(loading, sizeof(struct configuration));
+   }
+   if (running != NULL)
+   {
+      pgexporter_destroy_shared_memory(running, sizeof(struct configuration));
+   }
+   unlink(first);
+   unlink(second);
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_configuration_yaml_duplicate_metric_names)
+{
+   return duplicate_metric_names(false);
+}
+
+MCTF_TEST(test_configuration_json_duplicate_metric_names)
+{
+   return duplicate_metric_names(true);
 }
