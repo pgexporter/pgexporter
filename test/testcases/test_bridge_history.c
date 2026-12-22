@@ -28,6 +28,7 @@
 
 #include <pgexporter.h>
 #include <art.h>
+#include <bridge.h>
 #include <bridge_history.h>
 #include <configuration.h>
 #include <history.h>
@@ -685,5 +686,110 @@ MCTF_TEST(test_prometheus_client_skip_malformed_comments)
 
 cleanup:
    pgexporter_prometheus_client_destroy_bridge(bridge);
+   pgexporter_test_config_restore();
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_bridge_metrics_escapes_label_values)
+{
+   struct configuration* config = NULL;
+   int port = 0;
+   pid_t endpoint_pid = -1;
+   pid_t bridge_pid = -1;
+   int status = 0;
+   int sv[2] = {-1, -1};
+   size_t cache_size = 0;
+   bool cache_locally_allocated = false;
+   const char* body =
+      "# HELP pg_query_calls Calls\n"
+      "# TYPE pg_query_calls counter\n"
+      "pg_query_calls{server=\"primary\",query=\"SELECT \\\"a\\\\b\\\"\\nc\"} 3\n";
+   const char* req =
+      "GET /metrics HTTP/1.1\r\n"
+      "Host: localhost\r\n"
+      "Connection: close\r\n"
+      "\r\n";
+   char resp[8192];
+   size_t resp_len = 0;
+   ssize_t n;
+
+   pgexporter_test_config_save();
+   config = (struct configuration*)shmem;
+
+   if (bridge_cache_shmem == NULL)
+   {
+      MCTF_ASSERT_INT_EQ(pgexporter_bridge_init_cache(&cache_size, &bridge_cache_shmem), 0, cleanup, "init bridge cache failed");
+      cache_locally_allocated = true;
+   }
+
+   config->bridge = 1;
+   config->bridge_cache_max_age = PGEXPORTER_TIME_DISABLED;
+   config->bridge_cache_max_size = PROMETHEUS_BRIDGE_CACHE_DISABLED;
+
+   endpoint_pid = serve_metrics_once(body, &port);
+   MCTF_ASSERT(endpoint_pid > 0, cleanup, "serve_metrics_once failed");
+
+   pgexporter_snprintf(config->endpoints[0].host, sizeof(config->endpoints[0].host), "127.0.0.1");
+   config->endpoints[0].port = port;
+   config->endpoints[0].tls = false;
+   config->number_of_endpoints = 1;
+
+   MCTF_ASSERT_INT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, sv), 0, cleanup, "socketpair failed");
+
+   bridge_pid = fork();
+   MCTF_ASSERT(bridge_pid >= 0, cleanup, "fork failed");
+   if (bridge_pid == 0)
+   {
+      close(sv[0]);
+      pgexporter_bridge(NULL, sv[1]);
+      _exit(0);
+   }
+
+   close(sv[1]);
+   sv[1] = -1;
+
+   MCTF_ASSERT_INT_EQ((int)write(sv[0], req, strlen(req)), (int)strlen(req), cleanup, "write request failed");
+
+   memset(resp, 0, sizeof(resp));
+   while (resp_len < sizeof(resp) - 1 && (n = read(sv[0], resp + resp_len, sizeof(resp) - 1 - resp_len)) > 0)
+   {
+      resp_len += (size_t)n;
+   }
+   resp[resp_len] = '\0';
+
+   close(sv[0]);
+   sv[0] = -1;
+
+   MCTF_ASSERT_INT_EQ(waitpid(bridge_pid, &status, 0), bridge_pid, cleanup, "waitpid bridge failed");
+   bridge_pid = -1;
+   MCTF_ASSERT_INT_EQ(waitpid(endpoint_pid, NULL, 0), endpoint_pid, cleanup, "waitpid endpoint failed");
+   endpoint_pid = -1;
+
+   MCTF_ASSERT(strstr(resp, "query=\"SELECT \\\"a\\\\b\\\"\\nc\"") != NULL, cleanup,
+               "bridge /metrics must escape label values, got: %s", resp);
+
+cleanup:
+   if (sv[0] >= 0)
+   {
+      close(sv[0]);
+   }
+   if (sv[1] >= 0)
+   {
+      close(sv[1]);
+   }
+   if (bridge_pid > 0)
+   {
+      waitpid(bridge_pid, &status, 0);
+   }
+   if (endpoint_pid > 0)
+   {
+      waitpid(endpoint_pid, NULL, 0);
+   }
+   if (cache_locally_allocated && bridge_cache_shmem != NULL)
+   {
+      pgexporter_destroy_shared_memory(bridge_cache_shmem, cache_size);
+      bridge_cache_shmem = NULL;
+   }
+   pgexporter_test_config_restore();
    MCTF_FINISH();
 }

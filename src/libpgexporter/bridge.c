@@ -71,6 +71,7 @@ static size_t bridge_json_cache_size_to_alloc(void);
 
 static void bridge_metrics(SSL* ssl, int client_fd);
 static int bridge_json_metrics(SSL* ssl, int fd);
+static char* append_label_value(char* data, const char* value);
 
 static struct http_route bridge_routes[] = {
    {"/", home_page},
@@ -648,6 +649,66 @@ bridge_json_cache_set(char* data)
    return true;
 }
 
+static char*
+append_label_value(char* data, const char* value)
+{
+   size_t len = 0;
+   size_t escaped_len = 0;
+   char* buf = NULL;
+   char* dst = NULL;
+
+   if (value == NULL || *value == '\0')
+   {
+      return data;
+   }
+
+   for (const char* p = value; *p != '\0'; p++)
+   {
+      len++;
+      escaped_len += (*p == '\\' || *p == '"' || *p == '\n') ? 2 : 1;
+   }
+
+   if (escaped_len == len)
+   {
+      return pgexporter_append(data, (char*)value);
+   }
+
+   buf = malloc(escaped_len + 1);
+   if (buf == NULL)
+   {
+      return data;
+   }
+
+   dst = buf;
+   for (const char* p = value; *p != '\0'; p++)
+   {
+      switch (*p)
+      {
+         case '\\':
+            *dst++ = '\\';
+            *dst++ = '\\';
+            break;
+         case '"':
+            *dst++ = '\\';
+            *dst++ = '"';
+            break;
+         case '\n':
+            *dst++ = '\\';
+            *dst++ = 'n';
+            break;
+         default:
+            *dst++ = *p;
+            break;
+      }
+   }
+   *dst = '\0';
+
+   data = pgexporter_append(data, buf);
+   free(buf);
+
+   return data;
+}
+
 static void
 bridge_metrics(SSL* ssl, int client_fd)
 {
@@ -755,7 +816,7 @@ retry_cache_json_locking:
 
             data = pgexporter_append(data, attr_data->key);
             data = pgexporter_append(data, "=\"");
-            data = pgexporter_append(data, attr_data->value);
+            data = append_label_value(data, attr_data->value);
             data = pgexporter_append_char(data, '\"');
 
             if (pgexporter_deque_iterator_has_next(attributes_iterator))
