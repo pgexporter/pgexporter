@@ -371,6 +371,9 @@ export_pgexporter_test_variables() {
 
   echo "export PGEXPORTER_TEST_USER_CONF=$CONFIGURATION_DIRECTORY/pgexporter_users.conf"
   export PGEXPORTER_TEST_USER_CONF=$CONFIGURATION_DIRECTORY/pgexporter_users.conf
+
+  echo "export PGEXPORTER_TEST_BIN=$EXECUTABLE_DIRECTORY"
+  export PGEXPORTER_TEST_BIN=$EXECUTABLE_DIRECTORY
 }
 
 unset_pgexporter_test_variables() {
@@ -378,6 +381,7 @@ unset_pgexporter_test_variables() {
   unset PGEXPORTER_TEST_BASE_DIR
   unset PGEXPORTER_TEST_CONF
   unset PGEXPORTER_TEST_USER_CONF
+  unset PGEXPORTER_TEST_BIN
   unset LLVM_PROFILE_FILE
   unset CC
 }
