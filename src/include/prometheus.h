@@ -45,18 +45,18 @@ struct query_alts_base;
  */
 typedef struct prometheus_metrics_container
 {
-   struct art* general_metrics;
-   struct art* server_metrics;
-   struct art* version_metrics;
-   struct art* uptime_metrics;
-   struct art* primary_metrics;
-   struct art* fips_metrics;
-   struct art* core_metrics;
-   struct art* extension_metrics;
-   struct art* extension_list_metrics;
-   struct art* settings_metrics;
-   struct art* custom_metrics;
-   struct art* alert_metrics;
+   struct art* general_metrics;        /**< The general metrics */
+   struct art* server_metrics;         /**< The server metrics */
+   struct art* version_metrics;        /**< The PostgreSQL version metrics */
+   struct art* uptime_metrics;         /**< The PostgreSQL uptime metrics */
+   struct art* primary_metrics;        /**< The primary metrics */
+   struct art* fips_metrics;           /**< The FIPS metrics */
+   struct art* core_metrics;           /**< The pgexporter core metrics */
+   struct art* extension_metrics;      /**< The extension metrics */
+   struct art* extension_list_metrics; /**< The extension list metrics */
+   struct art* settings_metrics;       /**< The PostgreSQL settings metrics */
+   struct art* custom_metrics;         /**< The custom metrics */
+   struct art* alert_metrics;          /**< The alert metrics */
 } prometheus_metrics_container_t;
 
 /**

@@ -96,7 +96,7 @@ if(DOCS)
   add_custom_command(
     OUTPUT ${MANUAL_OUTPUT_DIR}/pgexporter-en.pdf
     COMMAND ${PANDOC_EXECUTABLE} -o ${MANUAL_OUTPUT_DIR}/pgexporter-en.pdf --resource-path=${CMAKE_BINARY_DIR} --from markdown --pdf-engine=xelatex --template eisvogel --listings -N --toc ${EN}
-    DEPENDS ${EN}
+    DEPENDS ${EN} copy_images
     COMMENT "Generating English PDF documentation"
   )
 
