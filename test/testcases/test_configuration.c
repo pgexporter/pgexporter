@@ -1185,3 +1185,55 @@ MCTF_TEST(test_configuration_json_duplicate_metric_names)
 {
    return duplicate_metric_names(true);
 }
+
+MCTF_TEST_NEGATIVE(test_extension_version_and_list_validation)
+{
+   struct version v;
+   struct configuration* config = NULL;
+   void* local_shmem = NULL;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_parse_extension_version("1.2.1-rc.2", &v), 0, cleanup,
+                      "valid version with hyphen suffix should parse");
+   MCTF_ASSERT_INT_EQ(v.major, 1, cleanup, "major mismatch");
+   MCTF_ASSERT_INT_EQ(v.minor, 2, cleanup, "minor mismatch");
+   MCTF_ASSERT_INT_EQ(v.patch, 1, cleanup, "patch mismatch");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_parse_extension_version("3.8.0dev", &v), 0, cleanup,
+                      "valid version with dev suffix should parse");
+   MCTF_ASSERT_INT_EQ(v.major, 3, cleanup, "major mismatch for dev");
+   MCTF_ASSERT_INT_EQ(v.minor, 8, cleanup, "minor mismatch for dev");
+   MCTF_ASSERT_INT_EQ(v.patch, 0, cleanup, "patch mismatch for dev");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_parse_extension_version("3.5.0rc1", &v), 0, cleanup,
+                      "valid version with rc suffix should parse");
+   MCTF_ASSERT_INT_EQ(v.major, 3, cleanup, "major mismatch for rc");
+   MCTF_ASSERT_INT_EQ(v.minor, 5, cleanup, "minor mismatch for rc");
+   MCTF_ASSERT_INT_EQ(v.patch, 0, cleanup, "patch mismatch for rc");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_parse_extension_version("1.+2", &v), 1, cleanup,
+                      "leading sign in version component must be rejected");
+   MCTF_ASSERT_INT_EQ(pgexporter_parse_extension_version("1.-2", &v), 1, cleanup,
+                      "negative sign in version component must be rejected");
+   MCTF_ASSERT_INT_EQ(pgexporter_parse_extension_version("2147483648.0", &v), 1, cleanup,
+                      "component overflowing INT_MAX must be rejected");
+   MCTF_ASSERT_INT_EQ(pgexporter_parse_extension_version("99999999999999999999.0", &v), 1, cleanup,
+                      "component overflowing long must be rejected");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_create_shared_memory(sizeof(struct configuration), HUGEPAGE_OFF, &local_shmem), 0,
+                      cleanup, "failed to create shared memory");
+   pgexporter_init_configuration(local_shmem);
+   config = (struct configuration*)local_shmem;
+
+   snprintf(config->global_extensions, sizeof(config->global_extensions), " , pg_stat_statements , ");
+   MCTF_ASSERT(pgexporter_extension_is_enabled(config, 0, "pg_stat_statements"), cleanup,
+               "enabled extension surrounded by whitespace/empty entries should be found");
+   MCTF_ASSERT(!pgexporter_extension_is_enabled(config, 0, "pgcrypto"), cleanup,
+               "unlisted extension must not be enabled");
+
+cleanup:
+   if (local_shmem != NULL)
+   {
+      pgexporter_destroy_shared_memory(local_shmem, sizeof(struct configuration));
+   }
+   MCTF_FINISH();
+}
