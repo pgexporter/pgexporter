@@ -1021,7 +1021,13 @@ parse_body_to_bridge(int endpoint, time_t timestamp, char* body, struct promethe
 
    while (line != NULL)
    {
-      if (!strcmp(line, "") || !strcmp(line, "\r")) /* Basically empty strings, empty lines, or empty Windows lines. */
+      size_t line_len = strlen(line);
+      if (line_len > 0 && line[line_len - 1] == '\r')
+      {
+         line[line_len - 1] = '\0';
+      }
+
+      if (line[0] == '\0') /* Empty lines or CRLF-only lines. */
       {
          /* Previous metric is over. */
          metric = NULL;
@@ -1035,34 +1041,50 @@ parse_body_to_bridge(int endpoint, time_t timestamp, char* body, struct promethe
             rest++;
          }
 
-         if (!strncmp(rest, "HELP", 4))
+         if (!strncmp(rest, "HELP", 4) && (rest[4] == '\0' || isspace((unsigned char)rest[4])))
          {
-            sscanf(rest + 4, "%127s %1021[^\n]", name, help);
+            memset(name, 0, sizeof(name));
+            memset(help, 0, sizeof(help));
 
-            if (metric_find_create(bridge, name, &metric))
+            if (sscanf(rest + 4, "%127s %1021[^\n]", name, help) < 1)
             {
-               goto error;
+               pgexporter_log_debug("Skipping malformed # HELP line: %s", line);
             }
-
-            metric_set_name(metric, name);
-            metric_set_help(metric, help);
-         }
-         else if (!strncmp(rest, "TYPE", 4))
-         {
-            sscanf(rest + 4, "%127s %127[^\n]", name, type);
-            if (metric == NULL || strcmp(metric->name, name) != 0)
+            else
             {
                if (metric_find_create(bridge, name, &metric))
                {
                   goto error;
                }
+
+               metric_set_name(metric, name);
+               metric_set_help(metric, help);
             }
-            metric_set_type(metric, type);
+         }
+         else if (!strncmp(rest, "TYPE", 4) && (rest[4] == '\0' || isspace((unsigned char)rest[4])))
+         {
+            memset(name, 0, sizeof(name));
+            memset(type, 0, sizeof(type));
+
+            if (sscanf(rest + 4, "%127s %127s", name, type) != 2)
+            {
+               pgexporter_log_debug("Skipping malformed # TYPE line: %s", line);
+            }
+            else
+            {
+               if (metric == NULL || metric->name == NULL || strcmp(metric->name, name) != 0)
+               {
+                  if (metric_find_create(bridge, name, &metric))
+                  {
+                     goto error;
+                  }
+               }
+               metric_set_type(metric, type);
+            }
          }
          else
          {
-            pgexporter_log_error("parse_body_to_bridge: unknown # line: %s", line);
-            goto error;
+            pgexporter_log_debug("Skipping comment line: %s", line);
          }
       }
       else if (metric != NULL)

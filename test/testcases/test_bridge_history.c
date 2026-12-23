@@ -621,3 +621,69 @@ cleanup:
    pgexporter_test_config_restore();
    MCTF_FINISH();
 }
+
+MCTF_TEST(test_prometheus_client_metadata_reset_and_crlf)
+{
+   const char* bodies[1] = {
+      "# HELP m_one first help\r\n"
+      "# TYPE m_one counter\r\n"
+      "m_one 1\r\n"
+      "\r\n"
+      "# HELP m_two\r\n"
+      "# TYPE m_two gauge\r\n"
+      "m_two 2\r\n"};
+   struct prometheus_bridge* bridge = NULL;
+   struct prometheus_metric* m_one = NULL;
+   struct prometheus_metric* m_two = NULL;
+   int ports[1] = {0};
+
+   MCTF_ASSERT_INT_EQ(scrape_endpoints(bodies, 1, &bridge, ports), 0, cleanup, "scrape failed");
+
+   m_one = (struct prometheus_metric*)pgexporter_art_search(bridge->metrics, "m_one");
+   MCTF_ASSERT_PTR_NONNULL(m_one, cleanup, "m_one missing");
+   MCTF_ASSERT_STR_EQ(m_one->help, "first help", cleanup, "m_one help must not include CR");
+   MCTF_ASSERT_STR_EQ(m_one->type, "counter", cleanup, "m_one type must not include CR");
+
+   m_two = (struct prometheus_metric*)pgexporter_art_search(bridge->metrics, "m_two");
+   MCTF_ASSERT_PTR_NONNULL(m_two, cleanup, "m_two missing");
+   MCTF_ASSERT_STR_EQ(m_two->help, "", cleanup, "m_two without help text must not inherit m_one help");
+   MCTF_ASSERT_STR_EQ(m_two->type, "gauge", cleanup, "m_two type must not include CR");
+
+cleanup:
+   pgexporter_prometheus_client_destroy_bridge(bridge);
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_prometheus_client_skip_malformed_comments)
+{
+   const char* bodies[2] = {
+      "# HELP ep1_metric endpoint one metric\n"
+      "# TYPE ep1_metric gauge\n"
+      "ep1_metric 1\n",
+      "# HELPFUL note\n"
+      "# HELP\n"
+      "# TYPE bad\n"
+      "# HELP ep2_metric endpoint two metric\n"
+      "# TYPE ep2_metric counter\n"
+      "ep2_metric 2\n"};
+   struct prometheus_bridge* bridge = NULL;
+   struct prometheus_metric* ep1 = NULL;
+   struct prometheus_metric* ep2 = NULL;
+   struct prometheus_metric* bad = NULL;
+   int ports[2] = {0, 0};
+
+   MCTF_ASSERT_INT_EQ(scrape_endpoints(bodies, 2, &bridge, ports), 0, cleanup, "scrape failed");
+
+   ep1 = (struct prometheus_metric*)pgexporter_art_search(bridge->metrics, "ep1_metric");
+   MCTF_ASSERT_PTR_NONNULL(ep1, cleanup, "ep1_metric must be preserved");
+
+   ep2 = (struct prometheus_metric*)pgexporter_art_search(bridge->metrics, "ep2_metric");
+   MCTF_ASSERT_PTR_NONNULL(ep2, cleanup, "ep2_metric must be parsed after skipped lines");
+
+   bad = (struct prometheus_metric*)pgexporter_art_search(bridge->metrics, "bad");
+   MCTF_ASSERT_PTR_NULL(bad, cleanup, "malformed # TYPE bad must not create a metric");
+
+cleanup:
+   pgexporter_prometheus_client_destroy_bridge(bridge);
+   MCTF_FINISH();
+}
