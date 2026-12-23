@@ -34,8 +34,11 @@
 #include <yaml_configuration.h>
 
 /* system */
+#include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -148,6 +151,11 @@ pgexporter_parse_extension_version(char* version_str, struct version* version)
    dash_pos = strchr(str_copy, '-');
    if (dash_pos)
    {
+      if (dash_pos > str_copy && *(dash_pos - 1) == '.')
+      {
+         pgexporter_log_error("Invalid version component: %s", version_str);
+         goto error;
+      }
       *dash_pos = '\0';
    }
 
@@ -161,12 +169,19 @@ pgexporter_parse_extension_version(char* version_str, struct version* version)
          continue;
       }
 
+      if (!isdigit((unsigned char)token[0]))
+      {
+         pgexporter_log_error("Invalid version component: %s", token);
+         goto error;
+      }
+
       /* parse only the numeric part of the token */
+      errno = 0;
       char* endptr = NULL;
       long value = strtol(token, &endptr, 10);
 
-      /* conversion was successful and value is non-negative */
-      if (endptr == token || value < 0)
+      /* conversion was successful and value fits in a non-negative int */
+      if (errno == ERANGE || endptr == token || value < 0 || value > INT_MAX)
       {
          pgexporter_log_error("Invalid version component: %s", token);
          goto error;
@@ -352,15 +367,23 @@ error:
 static bool
 extension_in_list(const char* extension_name, const char* extensions_list)
 {
-   if (extensions_list == NULL || strlen(extensions_list) == 0)
+   char* list_copy = NULL;
+   char* saveptr = NULL;
+   char* token = NULL;
+   bool found = false;
+
+   if (extension_name == NULL || extensions_list == NULL || strlen(extensions_list) == 0)
    {
       return false;
    }
 
-   char* list_copy = strdup(extensions_list);
-   char* token = strtok(list_copy, ",");
-   bool found = false;
+   list_copy = strdup(extensions_list);
+   if (list_copy == NULL)
+   {
+      return false;
+   }
 
+   token = strtok_r(list_copy, ",", &saveptr);
    while (token != NULL)
    {
       // Remove leading/trailing whitespace from token
@@ -369,20 +392,19 @@ extension_in_list(const char* extension_name, const char* extensions_list)
          token++;
       }
 
-      char* end = token + strlen(token) - 1;
-      while (end > token && (*end == ' ' || *end == '\t'))
+      size_t len = strlen(token);
+      while (len > 0 && (token[len - 1] == ' ' || token[len - 1] == '\t'))
       {
-         end--;
+         token[--len] = '\0';
       }
-      *(end + 1) = '\0';
 
-      if (!strcmp(token, extension_name))
+      if (len > 0 && !strcmp(token, extension_name))
       {
          found = true;
          break;
       }
 
-      token = strtok(NULL, ",");
+      token = strtok_r(NULL, ",", &saveptr);
    }
 
    free(list_copy);
