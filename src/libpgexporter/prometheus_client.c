@@ -1084,7 +1084,7 @@ parse_body_to_bridge(int endpoint, time_t timestamp, char* body, struct promethe
          }
          else
          {
-            pgexporter_log_debug("Skipping comment line: %s", line);
+            pgexporter_log_trace("parse_body_to_bridge: skipping comment line: %s", line);
          }
       }
       else if (metric != NULL)

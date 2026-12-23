@@ -687,3 +687,49 @@ cleanup:
    pgexporter_prometheus_client_destroy_bridge(bridge);
    MCTF_FINISH();
 }
+
+MCTF_TEST(test_prometheus_client_ignores_plain_comments)
+{
+   struct configuration* config = NULL;
+   struct prometheus_bridge* bridge = NULL;
+   struct prometheus_metric* metric = NULL;
+   int port = 0;
+   pid_t pid = -1;
+   int status = 0;
+   const char* body =
+      "# a plain comment\n"
+      "# HELP test_metric A test metric\n"
+      "# HELPFUL comment between metadata\n"
+      "# TYPE test_metric gauge\n"
+      "test_metric 42\n"
+      "# EOF\n";
+
+   pgexporter_test_config_save();
+   config = (struct configuration*)shmem;
+
+   pid = serve_metrics_once(body, &port);
+   MCTF_ASSERT(pid > 0, cleanup, "serve_metrics_once failed");
+
+   pgexporter_snprintf(config->endpoints[0].host, sizeof(config->endpoints[0].host), "127.0.0.1");
+   config->endpoints[0].port = port;
+   config->endpoints[0].tls = false;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_prometheus_client_create_bridge(&bridge), 0, cleanup, "create_bridge failed");
+   MCTF_ASSERT_INT_EQ(pgexporter_prometheus_client_get(0, bridge), 0, cleanup, "prometheus_client_get failed on plain comment");
+
+   MCTF_ASSERT_INT_EQ(waitpid(pid, &status, 0), pid, cleanup, "waitpid failed");
+   pid = -1;
+
+   metric = (struct prometheus_metric*)pgexporter_art_search(bridge->metrics, "test_metric");
+   MCTF_ASSERT_PTR_NONNULL(metric, cleanup, "test_metric not found in bridge");
+   MCTF_ASSERT_INT_EQ((int)pgexporter_deque_size(metric->definitions), 1, cleanup, "expected 1 metric definition");
+
+cleanup:
+   if (pid > 0)
+   {
+      waitpid(pid, &status, 0);
+   }
+   pgexporter_prometheus_client_destroy_bridge(bridge);
+   pgexporter_test_config_restore();
+   MCTF_FINISH();
+}
