@@ -5224,7 +5224,7 @@ as_milliseconds(char* str, pgexporter_time_t* age, pgexporter_time_t default_age
    index = 0;
    for (size_t i = 0; i < strlen(str); i++)
    {
-      if (isdigit(str[i]))
+      if (isdigit((unsigned char)str[i]) && !multiplier_set)
       {
          if (index >= MISC_LENGTH - 1)
          {
@@ -5232,12 +5232,7 @@ as_milliseconds(char* str, pgexporter_time_t* age, pgexporter_time_t default_age
          }
          value[index++] = str[i];
       }
-      else if (isalpha(str[i]) && multiplier_set)
-      {
-         // another extra char not allowed
-         goto error;
-      }
-      else if (isalpha(str[i]) && !multiplier_set)
+      else if (isalpha((unsigned char)str[i]) && index > 0 && !multiplier_set)
       {
          // Check for 'ms'
          if ((str[i] == 'm' || str[i] == 'M') &&
