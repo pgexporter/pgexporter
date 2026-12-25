@@ -180,20 +180,15 @@ pgexporter_extract_username_database(struct message* msg, char** username, char*
       }
    }
 
-   if (*database == NULL)
+   if (*username == NULL)
    {
-      if (*username != NULL)
-      {
-         if (pgexporter_copy_string(*username, database))
-         {
-            goto error;
-         }
-      }
-      else
-      {
-         pgexporter_log_error("Startup message missing both username and database");
-         goto error;
-      }
+      pgexporter_log_error("Startup message missing username");
+      goto error;
+   }
+
+   if (*database == NULL && pgexporter_copy_string(*username, database))
+   {
+      goto error;
    }
 
    pgexporter_log_trace("Username: %s", *username);
