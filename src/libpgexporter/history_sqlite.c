@@ -32,6 +32,7 @@
 #include <shmem.h>
 #include <utils.h>
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sqlite3.h>
@@ -290,6 +291,12 @@ pgexporter_history_sqlite_write_batch(struct history_record* records, int count)
    for (i = 0; i < count; i++)
    {
       sqlite3_int64 series_id = 0;
+
+      /* SQLite stores NaN as NULL, which the value column refuses */
+      if (isnan(records[i].value))
+      {
+         continue;
+      }
 
       if (series_resolve(&records[i], select_series, insert_series, &series_id))
       {
