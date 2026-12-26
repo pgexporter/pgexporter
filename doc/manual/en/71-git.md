@@ -27,6 +27,10 @@ cd pgexporter
 git remote add upstream https://github.com/pgexporter/pgexporter.git
 ```
 
+**Claim an issue**
+
+Contributors must ask in the issue and wait until it is assigned or explicitly approved by a committer before creating a work branch or starting work. Pull requests opened without following this process will be put on "Hold".
+
 **Do a work branch**
 
 ```sh
@@ -35,7 +39,7 @@ git checkout -b mywork main
 
 **Make the changes**
 
-Remember to verify the compile and execution of the code.
+Remember to verify the compile and execution of the code. If you change code or tests, format with `./clang-format.sh` and run tests locally before opening a pull request. Also follow the Policy and guidelines for using AI.
 
 Use
 
@@ -87,7 +91,7 @@ to format the source code. Note, that clang-format 21+ is required.
 
 **Repeat**
 
-Based on feedback keep making changes, squashing, rebasing and force pushing
+Based on feedback keep making changes, squashing, rebasing and force pushing. If any CI check fails on your pull request, inspect the failure and fix it without waiting for someone to tell you.
 
 **PTAL**
 
