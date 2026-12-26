@@ -633,6 +633,58 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST(test_configuration_duration_suffix_position)
+{
+   char path[] = "/tmp/pgexporter_duration_XXXXXX";
+   void* memory = NULL;
+   struct configuration* config = NULL;
+   FILE* file = NULL;
+   int fd = mkstemp(path);
+
+   MCTF_ASSERT(fd != -1, cleanup, "mkstemp failed for the scratch config file");
+   file = fdopen(fd, "w");
+   MCTF_ASSERT_PTR_NONNULL(file, cleanup, "fdopen failed for the scratch config file");
+
+   fprintf(file, "[pgexporter]\n"
+                 "history_interval = 1s2\n"
+                 "history_retention = s5\n"
+                 "bridge_history_interval = 2ms3\n"
+                 "bridge_history_retention = 250MS\n"
+                 "blocking_timeout = 7\n");
+   fclose(file);
+   file = NULL;
+   fd = -1;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_create_shared_memory(sizeof(struct configuration), HUGEPAGE_OFF, &memory), 0,
+                      cleanup, "failed to create shared memory for the test configuration");
+   pgexporter_init_configuration(memory);
+   config = (struct configuration*)memory;
+   MCTF_ASSERT_INT_EQ(pgexporter_read_configuration(config, path), 0,
+                      cleanup, "invalid durations should use their defaults");
+
+   MCTF_ASSERT_INT_EQ(config->history_interval.ms, 0, cleanup, "1s2 must not become 12 seconds");
+   MCTF_ASSERT_INT_EQ(config->history_retention.ms, 0, cleanup, "s5 must not become 5 seconds");
+   MCTF_ASSERT_INT_EQ(config->bridge_history_interval.ms, 0, cleanup, "2ms3 must not become 23 milliseconds");
+   MCTF_ASSERT_INT_EQ(config->bridge_history_retention.ms, 250, cleanup, "250MS should parse as milliseconds");
+   MCTF_ASSERT_INT_EQ(config->blocking_timeout.ms, 7000, cleanup, "a bare number should still mean seconds");
+
+cleanup:
+   if (file != NULL)
+   {
+      fclose(file);
+   }
+   else if (fd != -1)
+   {
+      close(fd);
+   }
+   if (memory != NULL)
+   {
+      pgexporter_destroy_shared_memory(memory, sizeof(struct configuration));
+   }
+   unlink(path);
+   MCTF_FINISH();
+}
+
 MCTF_TEST(test_configuration_as_int_rejects_unrepresentable)
 {
    /* Regression test for as_int() accepting values outside the int range.
