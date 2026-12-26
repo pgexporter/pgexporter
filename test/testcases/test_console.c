@@ -146,3 +146,173 @@ cleanup:
    pgexporter_console_metric_free(NULL);
    MCTF_FINISH();
 }
+
+#include <arpa/inet.h>
+#include <pthread.h>
+#include <shmem.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+struct console_test_srv_args
+{
+   int listen_fd;
+   const char* response;
+};
+
+static void*
+console_test_serve_once(void* arg)
+{
+   struct console_test_srv_args* args = (struct console_test_srv_args*)arg;
+   int client_fd = accept(args->listen_fd, NULL, NULL);
+
+   if (client_fd >= 0)
+   {
+      size_t len = strlen(args->response);
+      size_t sent = 0;
+      while (sent < len)
+      {
+         ssize_t n = send(client_fd, args->response + sent, len - sent, 0);
+         if (n <= 0)
+         {
+            break;
+         }
+         sent += (size_t)n;
+      }
+      close(client_fd);
+   }
+   return NULL;
+}
+
+MCTF_TEST(test_console_populate_page_from_local_endpoint)
+{
+   const struct console_data_provider* provider = NULL;
+   void* ctx = NULL;
+   struct console_query query;
+   struct console_page page;
+   struct console_status status;
+   struct configuration* config = NULL;
+   struct sockaddr_in addr;
+   socklen_t addr_len = sizeof(addr);
+   int listen_fd = -1;
+   int reuse = 1;
+   pthread_t srv_thread;
+   int thread_started = 0;
+   struct console_test_srv_args srv_args;
+   int orig_endpoints = 0;
+   int orig_port = 0;
+   char orig_host[MISC_LENGTH];
+   static const char* metrics_resp =
+      "HTTP/1.1 200 OK\r\n"
+      "Content-Type: text/plain; version=0.0.4\r\n"
+      "Connection: close\r\n"
+      "\r\n"
+      "# HELP pgexporter_up Whether the exporter is up\n"
+      "# TYPE pgexporter_up gauge\n"
+      "pgexporter_up 1\n";
+
+   memset(&query, 0, sizeof(query));
+   memset(&page, 0, sizeof(page));
+   memset(&status, 0, sizeof(status));
+   memset(orig_host, 0, sizeof(orig_host));
+   page.status = &status;
+
+   listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+   MCTF_ASSERT(listen_fd >= 0, cleanup, "loopback socket should open");
+   setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+
+   memset(&addr, 0, sizeof(addr));
+   addr.sin_family = AF_INET;
+   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+   addr.sin_port = 0;
+
+   MCTF_ASSERT_INT_EQ(bind(listen_fd, (struct sockaddr*)&addr, sizeof(addr)), 0, cleanup,
+                      "bind to 127.0.0.1:0 should succeed");
+   MCTF_ASSERT_INT_EQ(getsockname(listen_fd, (struct sockaddr*)&addr, &addr_len), 0, cleanup,
+                      "getsockname should return port");
+   MCTF_ASSERT_INT_EQ(listen(listen_fd, 1), 0, cleanup, "listen should succeed");
+
+   srv_args.listen_fd = listen_fd;
+   srv_args.response = metrics_resp;
+   MCTF_ASSERT_INT_EQ(pthread_create(&srv_thread, NULL, console_test_serve_once, &srv_args), 0,
+                      cleanup, "server thread should start");
+   thread_started = 1;
+
+   size_t shmem_size = sizeof(struct configuration);
+   bool created_shmem = false;
+
+   if (shmem == NULL)
+   {
+      if (pgexporter_create_shared_memory(shmem_size, 0, &shmem) == 0 && shmem != NULL)
+      {
+         memset(shmem, 0, shmem_size);
+         created_shmem = true;
+      }
+   }
+   config = (struct configuration*)shmem;
+   MCTF_ASSERT_PTR_NONNULL(config, cleanup, "shmem configuration should be initialized");
+
+   orig_endpoints = config->number_of_endpoints;
+   orig_port = config->endpoints[0].port;
+   memcpy(orig_host, config->endpoints[0].host, sizeof(orig_host));
+
+   config->number_of_endpoints = 1;
+   snprintf(config->endpoints[0].host, sizeof(config->endpoints[0].host), "127.0.0.1");
+   config->endpoints[0].port = (int)ntohs(addr.sin_port);
+
+   provider = pgexporter_console_realtime_provider();
+   MCTF_ASSERT_PTR_NONNULL(provider, cleanup, "realtime provider should not be NULL");
+   MCTF_ASSERT_INT_EQ(provider->init(&ctx), 0, cleanup, "provider init should succeed");
+
+   query.mode = "realtime";
+   MCTF_ASSERT_INT_EQ(provider->populate_page(ctx, &query, &page), 0, cleanup,
+                      "populate_page should succeed against local endpoint");
+   MCTF_ASSERT(page.category_count > 0, cleanup, "page should have at least one category");
+   MCTF_ASSERT_PTR_NONNULL(page.mode, cleanup, "page mode should be populated");
+   MCTF_ASSERT_STR_EQ(page.mode, "realtime", cleanup, "page mode should be realtime");
+
+cleanup:
+   if (config != NULL && !created_shmem)
+   {
+      config->number_of_endpoints = orig_endpoints;
+      config->endpoints[0].port = orig_port;
+      memcpy(config->endpoints[0].host, orig_host, sizeof(orig_host));
+   }
+   if (listen_fd >= 0)
+   {
+      close(listen_fd);
+   }
+   if (thread_started)
+   {
+      pthread_join(srv_thread, NULL);
+   }
+   free(status.status);
+   free(status.version);
+   free(status.last_updated);
+   if (status.servers != NULL)
+   {
+      for (int i = 0; i < status.num_servers; i++)
+      {
+         free(status.servers[i].name);
+      }
+      free(status.servers);
+   }
+   free(page.mode);
+   if (page.categories != NULL)
+   {
+      for (int i = 0; i < page.category_count; i++)
+      {
+         free(page.categories[i].name);
+         for (int j = 0; j < page.categories[i].metric_count; j++)
+         {
+            pgexporter_console_metric_free(&page.categories[i].metrics[j]);
+         }
+         free(page.categories[i].metrics);
+      }
+      free(page.categories);
+   }
+   if (provider != NULL && provider->destroy != NULL)
+   {
+      provider->destroy(ctx);
+   }
+   MCTF_FINISH();
+}
