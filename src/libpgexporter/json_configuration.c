@@ -429,6 +429,12 @@ parse_columns(struct json* columns_array, json_query_t* query)
 {
    struct json_iterator* iter = NULL;
 
+   if (columns_array == NULL || columns_array->type != JSONArray)
+   {
+      pgexporter_log_error("pgexporter: 'columns' must be a JSON array");
+      return 1;
+   }
+
    if (pgexporter_json_iterator_create(columns_array, &iter))
    {
       return 1;
@@ -491,6 +497,12 @@ parse_queries(struct json* queries_array, json_metric_t* metric)
 {
    struct json_iterator* iter = NULL;
 
+   if (queries_array == NULL || queries_array->type != JSONArray)
+   {
+      pgexporter_log_error("pgexporter: 'queries' must be a JSON array");
+      return 1;
+   }
+
    if (pgexporter_json_iterator_create(queries_array, &iter))
    {
       return 1;
@@ -545,6 +557,12 @@ static int
 parse_metrics(struct json* metrics_array, json_config_t* config)
 {
    struct json_iterator* iter = NULL;
+
+   if (metrics_array == NULL || metrics_array->type != JSONArray)
+   {
+      pgexporter_log_error("pgexporter: 'metrics' must be a JSON array");
+      return 1;
+   }
 
    if (pgexporter_json_iterator_create(metrics_array, &iter))
    {
