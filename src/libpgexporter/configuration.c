@@ -29,6 +29,7 @@
 /* pgexporter */
 #include <pgexporter.h>
 #include <aes.h>
+#include <alert_configuration.h>
 #include <bridge.h>
 #include <configuration.h>
 #include <json.h>
@@ -2561,6 +2562,11 @@ pgexporter_reload_configuration(bool* r)
       {
          goto error;
       }
+   }
+
+   if (pgexporter_read_internal_yaml_alerts(reload) || pgexporter_read_alerts_configuration((void*)reload))
+   {
+      goto error;
    }
 
    if (pgexporter_validate_configuration(reload))
