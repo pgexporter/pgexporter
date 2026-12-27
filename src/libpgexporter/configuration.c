@@ -1902,7 +1902,7 @@ pgexporter_read_configuration(void* shm, char* filename)
       }
    }
 
-   if (strlen(srv.name) > 0)
+   if (idx_server > 0 && srv.name[0] != '\0')
    {
       for (int j = 0; j < idx_server - 1; j++)
       {
