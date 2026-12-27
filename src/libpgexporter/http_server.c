@@ -357,12 +357,19 @@ pgexporter_http_respond_chunked_write(SSL* ssl, int fd, const char* data)
    char* m = NULL;
    struct message msg;
    int status;
+   size_t len;
 
    memset(&msg, 0, sizeof(struct message));
 
    if (data == NULL)
    {
       return MESSAGE_STATUS_ERROR;
+   }
+
+   len = strlen(data);
+   if (len == 0)
+   {
+      return MESSAGE_STATUS_OK;
    }
 
    m = malloc(20);
@@ -372,7 +379,7 @@ pgexporter_http_respond_chunked_write(SSL* ssl, int fd, const char* data)
    }
    memset(m, 0, 20);
 
-   pgexporter_snprintf(m, 20, "%zX\r\n", strlen(data));
+   pgexporter_snprintf(m, 20, "%zX\r\n", len);
 
    m = pgexporter_vappend(m, 2, data, "\r\n");
    if (m == NULL)

@@ -1430,3 +1430,54 @@ cleanup:
    pgexporter_test_teardown();
    MCTF_FINISH();
 }
+
+MCTF_TEST(test_http_chunked_write_empty_noop)
+{
+   int sv[2] = {-1, -1};
+   char buf[1024];
+   size_t total = 0;
+   ssize_t n;
+
+   pgexporter_test_setup();
+
+   MCTF_ASSERT_INT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, sv), 0, cleanup, "socketpair failed");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_http_respond_chunked_start(NULL, sv[0], "text/plain"), MESSAGE_STATUS_OK,
+                      cleanup, "chunked_start failed");
+   MCTF_ASSERT_INT_EQ(pgexporter_http_respond_chunked_write(NULL, sv[0], ""), MESSAGE_STATUS_OK,
+                      cleanup, "chunked_write with empty string should succeed as a no-op");
+   MCTF_ASSERT_INT_EQ(pgexporter_http_respond_chunked_write(NULL, sv[0], "hello\n"), MESSAGE_STATUS_OK,
+                      cleanup, "chunked_write failed");
+   MCTF_ASSERT_INT_EQ(pgexporter_http_respond_chunked_end(NULL, sv[0]), MESSAGE_STATUS_OK,
+                      cleanup, "chunked_end failed");
+
+   shutdown(sv[0], SHUT_WR);
+   close(sv[0]);
+   sv[0] = -1;
+
+   while (total < sizeof(buf) - 1)
+   {
+      n = read(sv[1], buf + total, sizeof(buf) - 1 - total);
+      if (n <= 0)
+      {
+         break;
+      }
+      total += (size_t)n;
+   }
+   buf[total] = '\0';
+
+   MCTF_ASSERT(strstr(buf, "\r\nTransfer-Encoding: chunked\r\n\r\n6\r\nhello\n\r\n0\r\n\r\n") != NULL,
+               cleanup, "empty chunked write emitted unexpected data:\n%s", buf);
+
+cleanup:
+   if (sv[0] >= 0)
+   {
+      close(sv[0]);
+   }
+   if (sv[1] >= 0)
+   {
+      close(sv[1]);
+   }
+   pgexporter_test_teardown();
+   MCTF_FINISH();
+}
