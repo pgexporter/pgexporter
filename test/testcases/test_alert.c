@@ -170,6 +170,34 @@ cleanup:
    MCTF_FINISH();
 }
 
+// Subscriptions without a worker have a pg_stat_subscription row with a NULL pid
+MCTF_TEST(test_alert_subscription_worker_requires_pid)
+{
+   struct configuration* config = (struct configuration*)shmem;
+   int idx = -1;
+
+   config->alerts_enabled = true;
+
+   MCTF_ASSERT_INT_EQ(pgexporter_read_internal_yaml_alerts(config), 0, cleanup, "read internal alerts failed");
+
+   for (int i = 0; i < config->number_of_alerts; i++)
+   {
+      if (strcmp(config->alerts[i].name, "subscription_worker_down") == 0)
+      {
+         idx = i;
+         break;
+      }
+   }
+   MCTF_ASSERT(idx >= 0, cleanup, "subscription_worker_down not found");
+   MCTF_ASSERT_PTR_NONNULL(strstr(config->alerts[idx].query, "relid IS NULL AND pid IS NOT NULL"), cleanup,
+                           "a row without a running worker must not count: %s", config->alerts[idx].query);
+   MCTF_ASSERT_PTR_NONNULL(strstr(config->alerts[idx].query, "NOT pg_is_in_recovery()"), cleanup,
+                           "apply workers don't run on a standby: %s", config->alerts[idx].query);
+
+cleanup:
+   MCTF_FINISH();
+}
+
 // Test merge: override threshold of existing alert
 MCTF_TEST(test_alert_merge_override_threshold)
 {
