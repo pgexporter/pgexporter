@@ -608,9 +608,10 @@ fill_value(char* str, uint64_t len, char* key, uint64_t* index, struct json* o)
    {
       bool has_digit = false;
       char* val_str = NULL;
-      while (idx < len && (isdigit(str[idx]) || str[idx] == '.' || str[idx] == '-' || str[idx] == '+'))
+      while (idx < len && (isdigit(str[idx]) || str[idx] == '.' || str[idx] == '-' || str[idx] == '+' ||
+                           str[idx] == 'e' || str[idx] == 'E'))
       {
-         if (str[idx] == '.')
+         if (str[idx] == '.' || str[idx] == 'e' || str[idx] == 'E')
          {
             has_digit = true;
          }
@@ -618,8 +619,9 @@ fill_value(char* str, uint64_t len, char* key, uint64_t* index, struct json* o)
       }
       if (has_digit)
       {
-         double val = 0.;
-         if (sscanf(val_str, "%lf", &val) != 1)
+         char* end = NULL;
+         double val = strtod(val_str, &end);
+         if (end == val_str || *end != '\0')
          {
             free(val_str);
             goto error;

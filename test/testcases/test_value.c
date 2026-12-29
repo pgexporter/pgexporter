@@ -27,9 +27,12 @@
  */
 
 #include <pgexporter.h>
+#include <json.h>
+#include <utils.h>
 #include <value.h>
 #include <mctf.h>
 
+#include <float.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -98,6 +101,76 @@ MCTF_TEST(test_value_double_roundtrip)
    MCTF_ASSERT(fabs(decoded - original) < 1e-10, cleanup, "double round-trip precision lost");
 
 cleanup:
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_value_double_to_string)
+{
+   struct
+   {
+      double value;
+      const char* expected;
+   } cases[] = {
+      {0.0, "0.0"},
+      {1.0, "1.0"},
+      {-2.5, "-2.5"},
+      {0.1, "0.1"},
+      {1e-7, "1e-07"},
+      {1e19, "1e+19"},
+      {NAN, "null"},
+      {INFINITY, "null"},
+      {-INFINITY, "null"},
+   };
+   struct value* v = NULL;
+   char* str = NULL;
+
+   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+   {
+      MCTF_ASSERT_INT_EQ(pgexporter_value_create(ValueDouble, pgexporter_value_from_double(cases[i].value), &v), 0,
+                         cleanup, "create ValueDouble should succeed");
+      str = pgexporter_value_to_string(v, FORMAT_JSON, NULL, 0);
+      MCTF_ASSERT_STR_EQ(str, cases[i].expected, cleanup, "double string mismatch");
+      free(str);
+      str = NULL;
+      pgexporter_value_destroy(v);
+      v = NULL;
+   }
+
+cleanup:
+   free(str);
+   pgexporter_value_destroy(v);
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_value_double_json_roundtrip)
+{
+   double values[] = {1.2345678901234567e-7, 0.1 + 0.2, 1.0 / 3.0, 9007199254740993.0, 1e100,
+                      -DBL_MAX, DBL_MIN, DBL_TRUE_MIN, 0.0};
+   struct json* in = NULL;
+   struct json* out = NULL;
+   char* str = NULL;
+
+   for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++)
+   {
+      MCTF_ASSERT_INT_EQ(pgexporter_json_create(&in), 0, cleanup, "json create failed");
+      pgexporter_json_put(in, "value", pgexporter_value_from_double(values[i]), ValueDouble);
+      str = pgexporter_json_to_string(in, FORMAT_JSON, NULL, 0);
+      MCTF_ASSERT_PTR_NONNULL(str, cleanup, "json to_string failed");
+      MCTF_ASSERT_INT_EQ(pgexporter_json_parse_string(str, &out), 0, cleanup, "parse failed: %s", str);
+      MCTF_ASSERT(pgexporter_value_to_double(pgexporter_json_get(out, "value")) == values[i], cleanup,
+                  "double changed in JSON: %s", str);
+      free(str);
+      str = NULL;
+      pgexporter_json_destroy(in);
+      in = NULL;
+      pgexporter_json_destroy(out);
+      out = NULL;
+   }
+
+cleanup:
+   free(str);
+   pgexporter_json_destroy(in);
+   pgexporter_json_destroy(out);
    MCTF_FINISH();
 }
 

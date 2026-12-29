@@ -35,6 +35,7 @@
 
 /* System */
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -507,12 +508,41 @@ float_to_string_cb(uintptr_t data, int32_t format __attribute__((unused)), char*
 }
 
 static char*
-double_to_string_cb(uintptr_t data, int32_t format __attribute__((unused)), char* tag, int indent)
+double_to_string_cb(uintptr_t data, int32_t format, char* tag, int indent)
 {
    char* ret = NULL;
+   char buf[MISC_LENGTH];
+   double val = pgexporter_value_to_double(data);
 
    ret = pgexporter_indent(ret, tag, indent);
-   ret = pgexporter_format_and_append(ret, "%f", pgexporter_value_to_double(data));
+
+   if (!isfinite(val))
+   {
+      /* JSON has no representation for NaN and infinity */
+      if (format == FORMAT_JSON || format == FORMAT_JSON_COMPACT)
+      {
+         return pgexporter_append(ret, "null");
+      }
+      return pgexporter_format_and_append(ret, "%f", val);
+   }
+
+   /* Use the fewest digits that read back as the same double, 17 always do */
+   for (int precision = 15; precision <= 17; precision++)
+   {
+      pgexporter_snprintf(buf, sizeof(buf), "%.*g", precision, val);
+      if (strtod(buf, NULL) == val)
+      {
+         break;
+      }
+   }
+
+   ret = pgexporter_append(ret, buf);
+
+   /* Keep whole numbers recognizable as doubles */
+   if (strpbrk(buf, ".e") == NULL)
+   {
+      ret = pgexporter_append(ret, ".0");
+   }
 
    return ret;
 }
