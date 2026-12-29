@@ -686,7 +686,7 @@
               "description": "Number of successful archived WAL files."
             },
             {
-              "type": "counter",
+              "type": "gauge",
               "name": "success_time_elapsed_ms",
               "description": "Milliseconds since successful archived WAL file."
             },
@@ -696,7 +696,7 @@
               "description": "Number of failed archival operation on WAL files."
             },
             {
-              "type": "counter",
+              "type": "gauge",
               "name": "failure_time_elapsed_ms",
               "description": "Milliseconds since last failed archival operation on WAL files."
             }
@@ -824,7 +824,7 @@
               "type": "label"
             },
             {
-              "type": "counter",
+              "type": "gauge",
               "description": "Time since last message received from WAL sender"
             }
           ]
@@ -2235,7 +2235,7 @@
               "description": "Number of rows fetched by simple index scans on the table's indexes."
             },
             {
-              "type": "counter",
+              "type": "gauge",
               "name": "time_elapsed_ms",
               "description": "Milliseconds since last scan of an index in the table."
             },
