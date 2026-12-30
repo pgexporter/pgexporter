@@ -1904,20 +1904,27 @@ pgexporter_read_configuration(void* shm, char* filename)
 
    if (strlen(srv.name) > 0)
    {
-      for (int j = 0; j < idx_server - 1; j++)
+      if (idx_server <= NUMBER_OF_SERVERS)
       {
-         if (!strcmp(srv.name, config->servers[j].name))
+         for (int j = 0; j < idx_server - 1; j++)
          {
-            warnx("Duplicate server name \"%s\"", srv.name);
-            fclose(file);
-            exit(1);
+            if (!strcmp(srv.name, config->servers[j].name))
+            {
+               warnx("Duplicate server name \"%s\"", srv.name);
+               fclose(file);
+               exit(1);
+            }
          }
-      }
 
-      memcpy(&(config->servers[idx_server - 1]), &srv, sizeof(struct server));
+         memcpy(&(config->servers[idx_server - 1]), &srv, sizeof(struct server));
+      }
+      else
+      {
+         warnx("Maximum number of servers exceeded");
+      }
    }
 
-   config->number_of_servers = idx_server;
+   config->number_of_servers = MIN(idx_server, NUMBER_OF_SERVERS);
    fclose(file);
 
    return 0;
