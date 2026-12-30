@@ -794,6 +794,32 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST(test_lz4d_high_ratio_roundtrip)
+{
+   char input[1025];
+   unsigned char* compressed = NULL;
+   size_t compressed_size = 0;
+   char* output = NULL;
+
+   memset(input, 'a', sizeof(input) - 1);
+   input[sizeof(input) - 1] = '\0';
+
+   MCTF_ASSERT_INT_EQ(pgexporter_lz4c_string(input, &compressed, &compressed_size), 0, cleanup,
+                      "lz4c failed on high-ratio input");
+   MCTF_ASSERT(compressed_size * 4 < strlen(input), cleanup,
+               "expected >4:1 compression ratio for regression test");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_lz4d_string(compressed, compressed_size, &output), 0, cleanup,
+                      "lz4d failed on >4:1 compressed payload");
+   MCTF_ASSERT_PTR_NONNULL(output, cleanup, "output is NULL");
+   MCTF_ASSERT_STR_EQ(output, input, cleanup, "decompressed content mismatch");
+
+cleanup:
+   free(compressed);
+   free(output);
+   MCTF_FINISH();
+}
+
 MCTF_TEST_NEGATIVE(test_lz4d_invalid_inputs)
 {
    unsigned char dummy[4] = {0xFF, 0xFF, 0xFF, 0xFF};
