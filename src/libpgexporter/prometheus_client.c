@@ -45,7 +45,7 @@
 #include <string.h>
 #include <time.h>
 
-static int parse_body_to_bridge(int endpoint, time_t timestamp, char* body, struct prometheus_bridge* bridge);
+static int parse_body_to_bridge(struct endpoint* endpoint, time_t timestamp, char* body, struct prometheus_bridge* bridge);
 static int metric_find_create(struct prometheus_bridge* bridge, char* name, struct prometheus_metric** metric);
 static int metric_set_name(struct prometheus_metric* metric, char* name);
 static int metric_set_help(struct prometheus_metric* metric, char* help);
@@ -54,7 +54,7 @@ static bool attributes_contains(struct deque* attributes, struct prometheus_attr
 static int attributes_find_create(struct deque* definitions, struct deque* input, struct prometheus_attributes** attributes, bool* new);
 static int add_attribute(struct deque* attributes, char* key, char* value);
 static int add_value(struct deque* values, time_t timestamp, char* value);
-static int add_line(struct prometheus_metric* metric, char* line, int endpoint, time_t timestamp);
+static int add_line(struct prometheus_metric* metric, char* line, struct endpoint* endpoint, time_t timestamp);
 
 static void prometheus_metric_destroy_cb(uintptr_t data);
 static char* deque_string_cb(uintptr_t data, int32_t format, char* tag, int indent);
@@ -114,6 +114,14 @@ pgexporter_prometheus_client_destroy_bridge(struct prometheus_bridge* bridge)
 int
 pgexporter_prometheus_client_get(int endpoint, struct prometheus_bridge* bridge)
 {
+   struct configuration* config = (struct configuration*)shmem;
+
+   return pgexporter_prometheus_client_get_endpoint(&config->endpoints[endpoint], bridge);
+}
+
+int
+pgexporter_prometheus_client_get_endpoint(struct endpoint* endpoint, struct prometheus_bridge* bridge)
+{
    time_t timestamp;
    struct http* connection = NULL;
    struct http_request* request = NULL;
@@ -122,39 +130,36 @@ pgexporter_prometheus_client_get(int endpoint, struct prometheus_bridge* bridge)
 
    config = (struct configuration*)shmem;
 
-   pgexporter_log_debug("Endpoint %s://%s:%d/metrics", config->endpoints[endpoint].tls ? "https" : "http",
-                        config->endpoints[endpoint].host, config->endpoints[endpoint].port);
+   pgexporter_log_debug("Endpoint %s://%s:%d/metrics", endpoint->tls ? "https" : "http",
+                        endpoint->host, endpoint->port);
 
-   if (pgexporter_http_create(config->endpoints[endpoint].host, config->endpoints[endpoint].port,
-                              config->endpoints[endpoint].tls,
+   if (pgexporter_http_create(endpoint->host, endpoint->port,
+                              endpoint->tls,
                               config->scrape_key_file, config->scrape_cert_file, config->scrape_ca_file,
                               &connection))
    {
-      pgexporter_log_error("Failed to connect to HTTP endpoint %d (%s:%d)",
-                           endpoint,
-                           config->endpoints[endpoint].host,
-                           config->endpoints[endpoint].port);
+      pgexporter_log_error("Failed to connect to HTTP endpoint %s:%d", endpoint->host, endpoint->port);
       goto error;
    }
 
    if (pgexporter_http_request_create(PGEXPORTER_HTTP_GET, "/metrics", &request))
    {
-      pgexporter_log_error("Failed to create HTTP request for endpoint %d", endpoint);
+      pgexporter_log_error("Failed to create HTTP request for endpoint %s:%d", endpoint->host, endpoint->port);
       goto error;
    }
 
    if (pgexporter_http_invoke(connection, request, &response))
    {
       pgexporter_log_error("Failed to execute HTTP/GET interaction with http://%s:%d/metrics",
-                           config->endpoints[endpoint].host,
-                           config->endpoints[endpoint].port);
+                           endpoint->host,
+                           endpoint->port);
       goto error;
    }
 
    timestamp = time(NULL);
    if (response->payload.data == NULL)
    {
-      pgexporter_log_error("No response data from endpoint %d", endpoint);
+      pgexporter_log_error("No response data from endpoint %s:%d", endpoint->host, endpoint->port);
       goto error;
    }
    if (parse_body_to_bridge(endpoint, timestamp, (char*)response->payload.data, bridge))
@@ -743,20 +748,17 @@ error:
 }
 
 static int
-add_line(struct prometheus_metric* metric, char* line, int endpoint, time_t timestamp)
+add_line(struct prometheus_metric* metric, char* line, struct endpoint* endpoint, time_t timestamp)
 {
    char* e = NULL;
    bool new = false;
    char* line_value = NULL;
    struct deque* line_attrs = NULL;
    struct prometheus_attributes* attributes = NULL;
-   struct configuration* config = NULL;
    char* p = NULL;
    char* labels_end = NULL;
    char* value_start = NULL;
    char* value_end = NULL;
-
-   config = (struct configuration*)shmem;
 
    if (metric == NULL || line == NULL)
    {
@@ -768,9 +770,9 @@ add_line(struct prometheus_metric* metric, char* line, int endpoint, time_t time
       goto error;
    }
 
-   e = pgexporter_append(e, config->endpoints[endpoint].host);
+   e = pgexporter_append(e, endpoint->host);
    e = pgexporter_append_char(e, ':');
-   e = pgexporter_append_int(e, config->endpoints[endpoint].port);
+   e = pgexporter_append_int(e, endpoint->port);
 
    if (add_attribute(line_attrs, "endpoint", e))
    {
@@ -1008,7 +1010,7 @@ error:
 }
 
 static int
-parse_body_to_bridge(int endpoint, time_t timestamp, char* body, struct prometheus_bridge* bridge)
+parse_body_to_bridge(struct endpoint* endpoint, time_t timestamp, char* body, struct prometheus_bridge* bridge)
 {
    char* line = NULL;
    char* saveptr = NULL;

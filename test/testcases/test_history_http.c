@@ -40,10 +40,13 @@
  */
 
 #include <pgexporter.h>
+#include <bridge.h>
 #include <bridge_history.h>
+#include <console.h>
 #include <history.h>
 #include <local_history.h>
 #include <http.h>
+#include <http_server.h>
 #include <memory.h>
 #include <shmem.h>
 #include <utils.h>
@@ -387,6 +390,90 @@ MCTF_TEST(test_history_http_zero_duration_zero_width_window)
                            "expected only the exact-timestamp row in a zero-width window: %s", body);
    MCTF_ASSERT(strstr(body, "\"value\": 2.000000") == NULL, cleanup,
                "row outside a zero-width window should not be returned: %s", body);
+
+cleanup:
+   pgexporter_http_response_destroy(response);
+   MCTF_FINISH();
+}
+
+/* #857: the console may scrape the local listener, but must never register it. */
+MCTF_TEST(test_console_preserves_empty_bridge)
+{
+   struct configuration* config = (struct configuration*)shmem;
+   struct http_response* response = NULL;
+   struct endpoint original;
+   int listener = -1;
+   pid_t pid = -1;
+
+   /* The regular HTTP suite may already have stopped the test daemon. */
+   listener = create_loopback_listener(&config->metrics);
+   MCTF_ASSERT(listener >= 0, cleanup, "failed to bind metrics listener");
+   pgexporter_snprintf(config->host, sizeof(config->host), "127.0.0.1");
+   config->number_of_endpoints = 0;
+   memcpy(&original, &config->endpoints[0], sizeof(original));
+
+   pid = fork();
+   MCTF_ASSERT(pid >= 0, cleanup, "failed to fork metrics listener");
+   if (pid == 0)
+   {
+      const char metrics[] = "# HELP pgexporter_state State\n# TYPE pgexporter_state gauge\npgexporter_state 1\n";
+      struct http_server_request* request = NULL;
+      int fd;
+
+      alarm(5);
+      fd = accept(listener, NULL, NULL);
+      if (fd < 0 || pgexporter_http_server_parse(NULL, fd, &request) != MESSAGE_STATUS_OK)
+      {
+         _exit(1);
+      }
+      pgexporter_http_server_request_destroy(request);
+      pgexporter_http_respond_ok(NULL, fd, "text/plain", metrics, sizeof(metrics) - 1);
+      close(fd);
+      _exit(0);
+   }
+
+   MCTF_ASSERT_INT_EQ(do_http_get_with(pgexporter_console, "/", &response), PGEXPORTER_HTTP_STATUS_OK,
+                      cleanup, "console request failed");
+   MCTF_ASSERT_PTR_NONNULL(response, cleanup, "missing console response");
+   MCTF_ASSERT_INT_EQ(response->status_code, 200, cleanup, "expected console to use local metrics");
+   MCTF_ASSERT_INT_EQ(config->number_of_endpoints, 0, cleanup, "console registered a bridge endpoint");
+   MCTF_ASSERT_INT_EQ(memcmp(&original, &config->endpoints[0], sizeof(original)), 0, cleanup,
+                      "console overwrote endpoint zero");
+
+cleanup:
+   if (listener >= 0)
+   {
+      close(listener);
+   }
+   if (pid > 0)
+   {
+      waitpid(pid, NULL, 0);
+   }
+   pgexporter_http_response_destroy(response);
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_unconfigured_bridge_returns_404)
+{
+   struct configuration* config = (struct configuration*)shmem;
+   struct http_response* response = NULL;
+   void (*listeners[])(SSL*, int) = {pgexporter_bridge, pgexporter_bridge_json};
+   const char* paths[] = {"/", "/index.html", "/metrics"};
+
+   config->number_of_endpoints = 0;
+   for (size_t i = 0; i < sizeof(listeners) / sizeof(listeners[0]); i++)
+   {
+      for (size_t j = 0; j < sizeof(paths) / sizeof(paths[0]); j++)
+      {
+         MCTF_ASSERT_INT_EQ(do_http_get_with(listeners[i], paths[j], &response), PGEXPORTER_HTTP_STATUS_OK,
+                            cleanup, "bridge request failed for %s", paths[j]);
+         MCTF_ASSERT_PTR_NONNULL(response, cleanup, "missing bridge response");
+         MCTF_ASSERT_INT_EQ(response->status_code, 404, cleanup, "expected 404 for %s, got %d",
+                            paths[j], response->status_code);
+         pgexporter_http_response_destroy(response);
+         response = NULL;
+      }
+   }
 
 cleanup:
    pgexporter_http_response_destroy(response);
