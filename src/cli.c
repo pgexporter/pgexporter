@@ -384,7 +384,7 @@ main(int argc, char** argv)
          }
          else if (!strncmp(optarg, "none", MISC_LENGTH))
          {
-            break;
+            compression = MANAGEMENT_COMPRESSION_NONE;
          }
          else
          {
@@ -412,7 +412,7 @@ main(int argc, char** argv)
          }
          else if (!strncmp(optarg, "none", MISC_LENGTH))
          {
-            break;
+            encryption = MANAGEMENT_ENCRYPTION_NONE;
          }
          else
          {
