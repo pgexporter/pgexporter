@@ -70,6 +70,16 @@ and you will have a running instance after you have created the `pgexporter_user
 
 To contribute, use GitHub Pull Requests, from your **own** fork.
 
+**Please note:** Contributors must follow this process:
+
+* Ask in the issue before you begin working on it.
+* Wait until the issue is assigned to you or explicitly approved by a committer before starting work or opening a pull request.
+* Pull requests opened without following this process will be put on "Hold".
+* If you change code or tests, run formatting (`./clang-format.sh`) and tests locally before opening a pull request.
+* If CI checks fail on your pull request, inspect the failure and fix it without waiting for someone to tell you.
+* Put incomplete pull requests in Draft mode, and ask for review with PTAL when ready.
+* Follow the [Policy and guidelines for using AI](#policy-and-guidelines-for-using-ai).
+
 Also, make sure you have set up your Git authorship correctly:
 
 ```
@@ -88,7 +98,7 @@ for more information.
 
 ## Coding Guidelines
 
-* Discuss the feature
+* Discuss the feature and wait until the issue is assigned to you or explicitly approved by a committer before starting development
 * Do development
   + Follow the code style
 * Commits should be atomic and semantic. Therefore, squash your pull request before submission and keep it rebased until merged
@@ -98,7 +108,7 @@ for more information.
 
 You can discuss bug reports, enhancements and features in our [forum](https://github.com/pgexporter/pgexporter/discussions).
 
-Once there is an agreement on the development plan you can open an issue that will used for reference in the pull request.
+Once there is an agreement on the development plan you can open an issue that will used for reference in the pull request. Contributors must ask in the issue and wait for it to be assigned or explicitly approved before starting work. Pull requests opened without this will be put on "Hold".
 
 ## Editing Queries and Metrics
 
