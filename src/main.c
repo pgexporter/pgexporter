@@ -1172,11 +1172,6 @@ main(int argc, char** argv)
 
    config = (struct configuration*)shmem;
 
-   if (create_pidfile())
-   {
-      exit(1);
-   }
-
    if (config->metrics != -1)
    {
       if (create_lockfile(config->metrics))
@@ -1285,6 +1280,26 @@ main(int argc, char** argv)
       {
          exit(1);
       }
+   }
+
+   if (create_pidfile())
+   {
+      if (config->metrics != -1)
+      {
+         remove_lockfile(config->metrics);
+      }
+
+      if (config->bridge != -1)
+      {
+         remove_lockfile(config->bridge);
+
+         if (config->bridge_json != -1)
+         {
+            remove_lockfile(config->bridge_json);
+         }
+      }
+
+      exit(1);
    }
 
    pgexporter_set_proc_title(argc, argv, "main", NULL);
