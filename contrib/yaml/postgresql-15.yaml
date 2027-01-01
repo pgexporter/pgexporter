@@ -374,13 +374,13 @@ metrics:
     - type: counter
       name: archived_count
       description: Number of successful archived WAL files.
-    - type: counter
+    - type: gauge
       name: success_time_elapsed_ms
       description: Milliseconds since successful archived WAL file.
     - type: counter
       name: failed_count
       description: Number of failed archival operation on WAL files.
-    - type: counter
+    - type: gauge
       name: failure_time_elapsed_ms
       description: Milliseconds since last failed archival operation on WAL files.
 - tag: pg_db_vacuum
@@ -450,7 +450,7 @@ metrics:
     columns:
     - name: sender
       type: label
-    - type: counter
+    - type: gauge
       description: Time since last message received from WAL sender
 - tag: pg_wal_replay_paused
   collector: wal_replay_paused
