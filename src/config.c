@@ -833,7 +833,6 @@ config_set(const char* file_path, const char* section, const char* key, const ch
    for (int i = 0; i < line_count; i++)
    {
       fprintf(file, "%s", lines[i]);
-      free(lines[i]);
    }
 
    fflush(file);
@@ -849,6 +848,11 @@ config_set(const char* file_path, const char* section, const char* key, const ch
       warn("Rename failed");
       unlink(tmp_path);
       goto error;
+   }
+
+   for (int i = 0; i < line_count; i++)
+   {
+      free(lines[i]);
    }
 
    return 0;
@@ -978,7 +982,6 @@ config_del(const char* file_path, const char* section, const char* key)
       {
          fprintf(file, "%s", lines[i]);
       }
-      free(lines[i]);
    }
 
    fflush(file);
@@ -994,6 +997,11 @@ config_del(const char* file_path, const char* section, const char* key)
       warn("Rename failed");
       unlink(tmp_path);
       goto error;
+   }
+
+   for (int i = 0; i < line_count; i++)
+   {
+      free(lines[i]);
    }
 
    return 0;
