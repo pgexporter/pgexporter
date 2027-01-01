@@ -38,8 +38,6 @@
 #include <string.h>
 #include <yaml.h>
 
-static enum alert_operator parse_alert_operator(const char* str);
-static enum alert_type parse_alert_type_string(const char* str);
 static int parse_alerts_yaml(FILE* file, struct configuration* config, bool merge);
 
 #define ALERT_OVERRIDE_DESCRIPTION 0x01
@@ -49,52 +47,60 @@ static int parse_alerts_yaml(FILE* file, struct configuration* config, bool merg
 #define ALERT_OVERRIDE_THRESHOLD   0x10
 #define ALERT_OVERRIDE_SERVERS     0x20
 
-static enum alert_operator
-parse_alert_operator(const char* str)
+static int
+parse_alert_operator(const char* str, enum alert_operator* operator)
 {
    if (!strcmp(str, ">"))
    {
-      return ALERT_OPERATOR_GT;
+      *operator = ALERT_OPERATOR_GT;
    }
    else if (!strcmp(str, "<"))
    {
-      return ALERT_OPERATOR_LT;
+      *operator = ALERT_OPERATOR_LT;
    }
    else if (!strcmp(str, ">="))
    {
-      return ALERT_OPERATOR_GE;
+      *operator = ALERT_OPERATOR_GE;
    }
    else if (!strcmp(str, "<="))
    {
-      return ALERT_OPERATOR_LE;
+      *operator = ALERT_OPERATOR_LE;
    }
    else if (!strcmp(str, "=="))
    {
-      return ALERT_OPERATOR_EQ;
+      *operator = ALERT_OPERATOR_EQ;
    }
    else if (!strcmp(str, "!="))
    {
-      return ALERT_OPERATOR_NE;
+      *operator = ALERT_OPERATOR_NE;
+   }
+   else
+   {
+      pgexporter_log_fatal("Unknown alert operator: '%s'", str);
+      return 1;
    }
 
-   pgexporter_log_fatal("Unknown alert operator: '%s'", str);
-   exit(1);
+   return 0;
 }
 
-static enum alert_type
-parse_alert_type_string(const char* str)
+static int
+parse_alert_type_string(const char* str, enum alert_type* type)
 {
    if (!strcmp(str, "query"))
    {
-      return ALERT_TYPE_QUERY;
+      *type = ALERT_TYPE_QUERY;
    }
    else if (!strcmp(str, "connection"))
    {
-      return ALERT_TYPE_CONNECTION;
+      *type = ALERT_TYPE_CONNECTION;
+   }
+   else
+   {
+      pgexporter_log_fatal("Unknown alert type: '%s'", str);
+      return 1;
    }
 
-   pgexporter_log_fatal("Unknown alert type: '%s'", str);
-   exit(1);
+   return 0;
 }
 
 static int
@@ -186,12 +192,24 @@ parse_alerts_yaml(FILE* file, struct configuration* config, bool merge)
                }
                else if (!strcmp(current_key, "type"))
                {
-                  current_alert.alert_type = parse_alert_type_string(val);
+                  if (parse_alert_type_string(val, &current_alert.alert_type))
+                  {
+                     yaml_event_delete(&event);
+                     yaml_parser_delete(&parser);
+                     free(current_key);
+                     return 1;
+                  }
                   overrides |= ALERT_OVERRIDE_TYPE;
                }
                else if (!strcmp(current_key, "operator"))
                {
-                  current_alert.operator = parse_alert_operator(val);
+                  if (parse_alert_operator(val, &current_alert.operator))
+                  {
+                     yaml_event_delete(&event);
+                     yaml_parser_delete(&parser);
+                     free(current_key);
+                     return 1;
+                  }
                   overrides |= ALERT_OVERRIDE_OPERATOR;
                }
                else if (!strcmp(current_key, "threshold"))

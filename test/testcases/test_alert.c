@@ -622,3 +622,57 @@ MCTF_TEST(test_alert_merge_combined)
 cleanup:
    MCTF_FINISH();
 }
+
+// Test that a reload keeps the alerts, and that a bad alerts file makes it fail
+MCTF_TEST_NEGATIVE(test_alerts_reload)
+{
+   struct configuration* config = NULL;
+   void* saved = shmem;
+   char* users = getenv("PGEXPORTER_TEST_USER_CONF");
+   char path[MAX_PATH];
+   char bad[] = "/tmp/pgexporter-alerts-XXXXXX";
+   char* yaml = "alerts:\n  - name: bad\n    type: query\n    query: SELECT 1\n    operator: '=>'\n    threshold: 1\n";
+   int fd = -1;
+   int expected;
+   bool restart = false;
+
+   fd = mkstemp(bad);
+   MCTF_ASSERT(fd >= 0, cleanup, "mkstemp failed");
+   MCTF_ASSERT(write(fd, yaml, strlen(yaml)) == (ssize_t)strlen(yaml), cleanup, "write failed");
+
+   MCTF_ASSERT(build_test_conf_path("alert", "alerts_on.conf", path, sizeof(path)) == 0,
+               cleanup, "Failed to build config path");
+   MCTF_ASSERT_INT_EQ(pgexporter_create_shared_memory(sizeof(struct configuration), HUGEPAGE_OFF, (void**)&config), 0,
+                      cleanup, "create_shared_memory failed");
+   shmem = config;
+
+   pgexporter_init_configuration(shmem);
+   MCTF_ASSERT_INT_EQ(pgexporter_read_configuration(shmem, path), 0, cleanup, "read_configuration failed");
+   memcpy(config->configuration_path, path, strlen(path));
+   snprintf(config->users_path, MAX_PATH, "%s", users);
+   MCTF_ASSERT_INT_EQ(pgexporter_read_internal_yaml_alerts(config), 0, cleanup, "read internal alerts failed");
+   MCTF_ASSERT_INT_EQ(pgexporter_validate_configuration(shmem), 0, cleanup, "validate_configuration failed");
+   expected = config->number_of_alerts;
+   MCTF_ASSERT(expected > 0, cleanup, "expected internal alerts");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_reload_configuration(&restart), 0, cleanup, "reload failed");
+   MCTF_ASSERT_INT_EQ(restart, false, cleanup, "no restart expected");
+   MCTF_ASSERT_INT_EQ(config->number_of_alerts, expected, cleanup, "the reload lost the alerts");
+
+   memset(config->alerts_path, 0, MAX_PATH);
+   memcpy(config->alerts_path, bad, strlen(bad));
+   MCTF_ASSERT(pgexporter_read_alerts_configuration(shmem) != 0, cleanup, "a bad operator should be an error");
+
+cleanup:
+   shmem = saved;
+   if (config != NULL)
+   {
+      pgexporter_destroy_shared_memory(config, sizeof(struct configuration));
+   }
+   if (fd >= 0)
+   {
+      close(fd);
+      unlink(bad);
+   }
+   MCTF_FINISH();
+}
