@@ -945,6 +945,106 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST(test_prometheus_label_newline_escaped)
+{
+   char path[] = "/tmp/pgexporter_yaml_newline_XXXXXX";
+   FILE* file = NULL;
+   int fd = -1;
+   bool path_created = false;
+   struct configuration* config = NULL;
+   int base_metrics = 0;
+   prometheus_metrics_container_t* container = NULL;
+   struct art_iterator* iter = NULL;
+   bool saw_metric = false;
+   const char* expected = "query=\"line1\\nline2\\\\end\\\"q\"";
+
+   pgexporter_test_config_save();
+   pgexporter_test_setup();
+
+   config = (struct configuration*)shmem;
+   base_metrics = config->number_of_metrics;
+
+   fd = mkstemp(path);
+   MCTF_ASSERT(fd != -1, cleanup, "mkstemp failed for scratch metrics YAML");
+   path_created = true;
+   file = fdopen(fd, "w");
+   MCTF_ASSERT_PTR_NONNULL(file, cleanup, "fdopen failed for scratch metrics YAML");
+
+   fprintf(file, "version: 15\n");
+   fprintf(file, "metrics:\n");
+   fprintf(file, "- tag: test_newline_label\n");
+   fprintf(file, "  collector: test_newline_label\n");
+   fprintf(file, "  queries:\n");
+   fprintf(file, "  - query: SELECT E'line1\\nline2\\\\end\"q' AS query, 1 AS val;\n");
+   fprintf(file, "    version: 15\n");
+   fprintf(file, "    columns:\n");
+   fprintf(file, "    - name: query\n");
+   fprintf(file, "      type: label\n");
+   fprintf(file, "    - name: val\n");
+   fprintf(file, "      type: gauge\n");
+   fclose(file);
+   file = NULL;
+   fd = -1;
+
+   pgexporter_snprintf(config->metrics_path, MAX_PATH, "%s", path);
+   MCTF_ASSERT_INT_EQ(pgexporter_read_metrics_configuration(shmem), 0,
+                      cleanup, "failed to load YAML metric with newline label");
+   MCTF_ASSERT_INT_EQ(config->number_of_metrics, base_metrics + 1,
+                      cleanup, "expected 1 loaded custom metric");
+
+   MCTF_ASSERT_INT_EQ(pgexporter_prometheus_scrape(&container), 0, cleanup,
+                      "pgexporter_prometheus_scrape failed");
+   MCTF_ASSERT_PTR_NONNULL(container, cleanup, "metrics container is NULL");
+   MCTF_ASSERT_PTR_NONNULL(container->custom_metrics, cleanup, "custom_metrics ART tree is NULL");
+   MCTF_ASSERT_INT_EQ(pgexporter_art_iterator_create(container->custom_metrics, &iter), 0, cleanup,
+                      "failed to create iterator for custom_metrics");
+
+   while (pgexporter_art_iterator_next(iter))
+   {
+      char* val = NULL;
+      if (pgexporter_prometheus_iterator_value(iter, &val) && val != NULL &&
+          strstr(val, "pgexporter_test_newline_label_val{") != NULL)
+      {
+         char* line = strstr(val, "pgexporter_test_newline_label_val{");
+         char* end = strchr(line, '\n');
+
+         saw_metric = true;
+         MCTF_ASSERT_PTR_NONNULL(end, cleanup, "expected trailing newline after metric line, got:\n%s", line);
+         MCTF_ASSERT(strstr(line, expected) != NULL && strstr(line, expected) < end, cleanup,
+                     "expected escaped label %s on a single line, got:\n%s", expected, line);
+      }
+   }
+
+   MCTF_ASSERT(saw_metric, cleanup, "expected pgexporter_test_newline_label_val in custom_metrics");
+
+cleanup:
+   pgexporter_art_iterator_destroy(iter);
+   pgexporter_prometheus_destroy_container(container);
+   if (file != NULL)
+   {
+      fclose(file);
+   }
+   else if (fd != -1)
+   {
+      close(fd);
+   }
+   if (path_created)
+   {
+      unlink(path);
+   }
+   if (config != NULL)
+   {
+      for (int m = base_metrics; m < config->number_of_metrics; m++)
+      {
+         pgexporter_free_pg_node_avl(&config->prometheus[m].pg_root);
+      }
+   }
+   pgexporter_close_connections();
+   pgexporter_test_teardown();
+   pgexporter_test_config_restore();
+   MCTF_FINISH();
+}
+
 static int
 get_connection(SSL** ssl, int* fd)
 {
