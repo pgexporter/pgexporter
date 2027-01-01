@@ -2817,7 +2817,7 @@ safe_prometheus_key_additional_length(char* key)
 
    while (key[i] != '\0')
    {
-      if (key[i] == '"' || key[i] == '\\')
+      if (key[i] == '"' || key[i] == '\\' || key[i] == '\n')
       {
          count++;
       }
@@ -2853,6 +2853,12 @@ safe_prometheus_key(char* key)
          {
             escaped[j] = '_';
          }
+      }
+      else if (key[i] == '\n')
+      {
+         escaped[j] = '\\';
+         j++;
+         escaped[j] = 'n';
       }
       else
       {
