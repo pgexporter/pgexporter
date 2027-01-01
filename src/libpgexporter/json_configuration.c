@@ -120,9 +120,6 @@ bool is_json_file(char* filename);
 // Validate JSON before processing it
 static int pgexporter_validate_json_metrics(struct configuration* config, json_config_t* json_config);
 
-// Check if the key exists and its value is not null
-static bool has_value(struct json* object, char* key);
-
 int
 pgexporter_read_json_metrics_configuration(void* shmem)
 {
@@ -369,6 +366,81 @@ error:
    return 1;
 }
 
+static int
+get_json_array(struct json* item, char* key, struct json** object)
+{
+   if (item == NULL || key == NULL || object == NULL)
+   {
+      return 1;
+   }
+
+   enum value_type type = ValueNone;
+   uintptr_t data = pgexporter_json_get_typed(item, key, &type);
+
+   if (type != ValueJSON)
+   {
+      return 1;
+   }
+
+   struct json* array = (struct json*)data;
+
+   if (array == NULL || array->type != JSONArray)
+   {
+      return 1;
+   }
+
+   *object = array;
+
+   return 0;
+}
+
+static int
+get_json_string(struct json* item, char* key, const char** result)
+{
+   if (item == NULL || key == NULL || result == NULL)
+   {
+      return 1;
+   }
+
+   enum value_type type = ValueNone;
+   uintptr_t data = pgexporter_json_get_typed(item, key, &type);
+
+   if (type != ValueString || data == 0)
+   {
+      return 1;
+   }
+
+   *result = (const char*)data;
+
+   return 0;
+}
+
+static int
+get_optional_json_string(struct json* item, char* key, const char** result)
+{
+   if (item == NULL || key == NULL || result == NULL)
+   {
+      return 1;
+   }
+
+   enum value_type type = ValueNone;
+   uintptr_t data = pgexporter_json_get_typed(item, key, &type);
+
+   if (type == ValueNone || (type == ValueString && data == 0))
+   {
+      return 0;
+   }
+
+   if (type != ValueString)
+   {
+      return 1;
+   }
+
+   *result = (const char*)data;
+
+   return 0;
+}
+
 int
 pgexporter_read_json(struct configuration* config, struct prometheus* prometheus, int prometheus_idx, char* filename, int* number_of_metrics)
 {
@@ -386,12 +458,30 @@ pgexporter_read_json(struct configuration* config, struct prometheus* prometheus
 
    if (pgexporter_json_contains_key(root, "version"))
    {
-      json_config.default_version = (char)pgexporter_json_get(root, "version");
+      enum value_type version_type = ValueNone;
+      uintptr_t version = pgexporter_json_get_typed(root, "version", &version_type);
+
+      if (version_type != ValueInt64)
+      {
+         pgexporter_log_error("Expected an integer for 'version'");
+         pgexporter_json_destroy(root);
+         return 1;
+      }
+
+      json_config.default_version = (char)version;
    }
 
    if (pgexporter_json_contains_key(root, "metrics"))
    {
-      struct json* metrics_array = (struct json*)pgexporter_json_get(root, "metrics");
+      struct json* metrics_array = NULL;
+
+      if (get_json_array(root, "metrics", &metrics_array))
+      {
+         pgexporter_log_error("Expected 'metrics' to be a JSON array");
+         pgexporter_json_destroy(root);
+         return 1;
+      }
+
       if (parse_metrics(metrics_array, &json_config))
       {
          pgexporter_json_destroy(root);
@@ -425,6 +515,31 @@ pgexporter_read_json(struct configuration* config, struct prometheus* prometheus
 }
 
 static int
+get_json_object(struct value* value, struct json** object)
+{
+   if (value == NULL || object == NULL)
+   {
+      return 1;
+   }
+
+   if (value->type != ValueJSON)
+   {
+      return 1;
+   }
+
+   struct json* item = (struct json*)value->data;
+
+   if (item == NULL || item->type != JSONItem)
+   {
+      return 1;
+   }
+
+   *object = item;
+
+   return 0;
+}
+
+static int
 parse_columns(struct json* columns_array, json_query_t* query)
 {
    struct json_iterator* iter = NULL;
@@ -443,35 +558,46 @@ parse_columns(struct json* columns_array, json_query_t* query)
 
    while (pgexporter_json_iterator_next(iter))
    {
-      struct json* column = (struct json*)iter->value->data;
-      json_column_t* current_column = &query->columns[column_idx];
+      struct json* column = NULL;
 
-      // Required fields
-      if (!has_value(column, "type"))
+      if (get_json_object(iter->value, &column))
       {
-         pgexporter_log_error("Missing required field: type");
+         pgexporter_log_error("Expected a JSON object for column %d", column_idx);
          pgexporter_json_iterator_destroy(iter);
          return 1;
       }
-      current_column->type = strdup((char*)pgexporter_json_get(column, "type"));
 
-      // Optional fields
-      if (has_value(column, "description"))
+      json_column_t* current_column = &query->columns[column_idx];
+
+      // Required fields
+      const char* type = NULL;
+      const char* description = "";
+      const char* name = "";
+
+      if (get_json_string(column, "type", &type))
       {
-         current_column->description = strdup((char*)pgexporter_json_get(column, "description"));
+         pgexporter_log_error("Expected a string for 'type' in column %d", column_idx);
+         pgexporter_json_iterator_destroy(iter);
+         return 1;
       }
-      else
+
+      if (get_optional_json_string(column, "description", &description))
       {
-         current_column->description = strdup(""); // empty default
+         pgexporter_log_error("Expected a string for 'description' in column %d", column_idx);
+         pgexporter_json_iterator_destroy(iter);
+         return 1;
       }
-      if (has_value(column, "name"))
+
+      if (get_optional_json_string(column, "name", &name))
       {
-         current_column->name = strdup((char*)pgexporter_json_get(column, "name"));
+         pgexporter_log_error("Expected a string for 'name' in column %d", column_idx);
+         pgexporter_json_iterator_destroy(iter);
+         return 1;
       }
-      else
-      {
-         current_column->name = strdup(""); // empty default
-      }
+
+      current_column->type = strdup(type);
+      current_column->description = strdup(description);
+      current_column->name = strdup(name);
 
       // Check if this is a histogram type
       if (strcmp(current_column->type, "histogram") == 0)
@@ -505,28 +631,56 @@ parse_queries(struct json* queries_array, json_metric_t* metric)
 
    while (pgexporter_json_iterator_next(iter))
    {
-      struct json* query = (struct json*)iter->value->data;
-      json_query_t* current_query = &metric->queries[query_idx];
+      struct json* query = NULL;
 
-      // Required field
-      if (!has_value(query, "query"))
+      if (get_json_object(iter->value, &query))
       {
-         pgexporter_log_error("Missing required field: query");
+         pgexporter_log_error("Expected a JSON object for query %d", query_idx);
          pgexporter_json_iterator_destroy(iter);
          return 1;
       }
-      current_query->query = strdup((char*)pgexporter_json_get(query, "query"));
+
+      json_query_t* current_query = &metric->queries[query_idx];
+
+      // Required field
+      const char* query_string = NULL;
+
+      if (get_json_string(query, "query", &query_string))
+      {
+         pgexporter_log_error("Expected a string for 'query' at query index %d", query_idx);
+         pgexporter_json_iterator_destroy(iter);
+         return 1;
+      }
+
+      current_query->query = strdup(query_string);
 
       // Version - optional with default from config
       if (pgexporter_json_contains_key(query, "version"))
       {
-         uintptr_t version_val = pgexporter_json_get(query, "version");
-         current_query->version = (char)version_val;
+         enum value_type version_type = ValueNone;
+         uintptr_t version = pgexporter_json_get_typed(query, "version", &version_type);
+
+         if (version_type != ValueInt64)
+         {
+            pgexporter_log_error("Expected an integer for 'version' in query %d", query_idx);
+            pgexporter_json_iterator_destroy(iter);
+            return 1;
+         }
+
+         current_query->version = (char)version;
       }
 
       if (pgexporter_json_contains_key(query, "columns"))
       {
-         struct json* columns = (struct json*)pgexporter_json_get(query, "columns");
+         struct json* columns = NULL;
+
+         if (get_json_array(query, "columns", &columns))
+         {
+            pgexporter_log_error("Expected 'columns' to be a JSON array for query %d", query_idx);
+            pgexporter_json_iterator_destroy(iter);
+            return 1;
+         }
+
          if (parse_columns(columns, current_query))
          {
             pgexporter_log_error("Error parsing columns for query index %d", query_idx);
@@ -560,57 +714,61 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
 
    while (pgexporter_json_iterator_next(iter))
    {
-      struct json* metric = (struct json*)iter->value->data;
-      json_metric_t* current_metric = &config->metrics[metric_idx];
-
-      if (!has_value(metric, "tag") ||
-          !has_value(metric, "collector"))
+      struct json* metric = NULL;
+      if (get_json_object(iter->value, &metric))
       {
-         pgexporter_log_error("Missing required fields: tag or collector");
+         pgexporter_log_error("Expected a JSON object for metric %d", metric_idx);
          pgexporter_json_iterator_destroy(iter);
          return 1;
       }
-      current_metric->tag = strdup((char*)pgexporter_json_get(metric, "tag"));
-      current_metric->collector = strdup((char*)pgexporter_json_get(metric, "collector"));
+
+      json_metric_t* current_metric = &config->metrics[metric_idx];
+
+      const char* tag = NULL;
+      const char* collector = NULL;
+      if (get_json_string(metric, "tag", &tag) || get_json_string(metric, "collector", &collector))
+      {
+         pgexporter_log_error("Expected string fields 'tag' and 'collector' for metric %d", metric_idx);
+         pgexporter_json_iterator_destroy(iter);
+         return 1;
+      }
+
+      current_metric->tag = strdup(tag);
+      current_metric->collector = strdup(collector);
 
       // Optional fields
-      if (has_value(metric, "sort"))
+      const char* sort = "name";
+      const char* server = "both";
+      const char* database = NULL;
+
+      if (get_optional_json_string(metric, "sort", &sort))
       {
-         current_metric->sort = strdup((char*)pgexporter_json_get(metric, "sort"));
-      }
-      else
-      {
-         current_metric->sort = strdup("name"); // default
+         pgexporter_log_error("Expected a string for 'sort' in metric %d", metric_idx);
+         pgexporter_json_iterator_destroy(iter);
+         return 1;
       }
 
-      if (has_value(metric, "server"))
+      if (get_optional_json_string(metric, "server", &server))
       {
-         current_metric->server = strdup((char*)pgexporter_json_get(metric, "server"));
-      }
-      else
-      {
-         current_metric->server = strdup("both"); // default
+         pgexporter_log_error("Expected a string for 'server' in metric %d", metric_idx);
+         pgexporter_json_iterator_destroy(iter);
+         return 1;
       }
 
-      if (has_value(metric, "database"))
+      if (get_optional_json_string(metric, "database", &database))
       {
-         char* database = (char*)pgexporter_json_get(metric, "database");
-         if (!strcmp("all", database))
-         {
-            pgexporter_log_debug("Executing metric \"%s\" on all databases: ENABLED", iter->key);
-            current_metric->exec_on_all_dbs = true;
-         }
-         else
-         {
-            pgexporter_log_debug("Executing metric \"%s\" on all databases: DISABLED", iter->key);
-            current_metric->exec_on_all_dbs = false;
-         }
+         pgexporter_log_error("Expected a string for 'database' in metric %d", metric_idx);
+         pgexporter_json_iterator_destroy(iter);
+         return 1;
       }
-      else
-      {
-         pgexporter_log_debug("Executing metric \"%s\" on all databases: DISABLED", iter->key);
-         current_metric->exec_on_all_dbs = false;
-      }
+
+      current_metric->sort = strdup(sort);
+      current_metric->server = strdup(server);
+      current_metric->exec_on_all_dbs = database != NULL && !strcmp("all", database);
+
+      pgexporter_log_debug("Executing metric \"%s\" on all databases: %s",
+                           current_metric->tag,
+                           current_metric->exec_on_all_dbs ? "ENABLED" : "DISABLED");
 
       enum value_type optional_type = ValueNone;
       uintptr_t optional = pgexporter_json_get_typed(metric, "optional", &optional_type);
@@ -629,7 +787,15 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
 
       if (pgexporter_json_contains_key(metric, "queries"))
       {
-         struct json* queries = (struct json*)pgexporter_json_get(metric, "queries");
+         struct json* queries = NULL;
+
+         if (get_json_array(metric, "queries", &queries))
+         {
+            pgexporter_log_error("Expected 'queries' to be a JSON array for metric %d", metric_idx);
+            pgexporter_json_iterator_destroy(iter);
+            return 1;
+         }
+
          if (parse_queries(queries, current_metric))
          {
             pgexporter_log_error("Error parsing queries for metric %d", metric_idx);
@@ -642,12 +808,6 @@ parse_metrics(struct json* metrics_array, json_config_t* config)
 
    pgexporter_json_iterator_destroy(iter);
    return 0;
-}
-
-static bool
-has_value(struct json* object, char* key)
-{
-   return pgexporter_json_contains_key(object, key) && pgexporter_json_get(object, key) != 0;
 }
 
 int

@@ -654,7 +654,9 @@ MCTF_TEST(test_configuration_json_optional_bool)
    fprintf(file, "  {\"tag\": \"optional_string\", \"collector\": \"test\", \"optional\": \"true\",\n");
    fprintf(file, "   \"queries\": [{\"query\": \"SELECT 1;\", \"version\": 10, \"columns\": [{\"type\": \"gauge\"}]}]},\n");
    fprintf(file, "  {\"tag\": \"optional_false\", \"collector\": \"test\", \"optional\": false,\n");
-   fprintf(file, "   \"queries\": [{\"query\": \"SELECT 1;\", \"version\": 10, \"columns\": [{\"type\": \"gauge\"}]}]}\n");
+   fprintf(file, "   \"sort\": null, \"server\": null, \"database\": null,\n");
+   fprintf(file, "   \"queries\": [{\"query\": \"SELECT 1;\", \"version\": 10,\n");
+   fprintf(file, "   \"columns\": [{\"type\": \"gauge\", \"name\": null, \"description\": null}]}]}\n");
    fprintf(file, "]}\n");
    fclose(file);
    file = NULL;
@@ -846,7 +848,30 @@ MCTF_TEST_NEGATIVE(test_configuration_json_parse_error_no_leak)
    const char* payloads[] = {
       "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":[{\"type\":\"gauge\",\"name\":\"v\"}]}]},{\"tag\":\"m2\"}]}",
       "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{}]}]}",
-      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":[{}]}]}]}"};
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":[{}]}]}]}",
+      "{\"metrics\":\"5\"}",
+      "{\"metrics\":{}}",
+      "{\"metrics\":[\"5\"]}",
+      "{\"metrics\":5}",
+      "{\"metrics\":[5]}",
+      "{\"metrics\":[[{\"k\":5}]]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":5}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[5]}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[[5]]}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":5}]}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":[5]}]}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":[[5]]}]}]}",
+      "{\"metrics\":[{\"tag\":5,\"collector\":\"c1\"}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":5}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"sort\":5}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"server\":5}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"database\":5}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":5}]}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":[{\"type\":5}]}]}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":[{\"type\":\"gauge\",\"name\":5}]}]}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":[{\"type\":\"gauge\",\"description\":5}]}]}]}",
+      "{\"version\":\"invalid\",\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"query\":\"SELECT 1\",\"columns\":[{\"type\":\"gauge\",\"name\":\"v\"}]}]}]}",
+      "{\"metrics\":[{\"tag\":\"m1\",\"collector\":\"c1\",\"queries\":[{\"version\":\"invalid\",\"query\":\"SELECT 1\",\"columns\":[{\"type\":\"gauge\",\"name\":\"v\"}]}]}]}"};
 
    MCTF_ASSERT_PTR_NONNULL(config, cleanup, "configuration is not initialized");
    pgexporter_test_config_save();
