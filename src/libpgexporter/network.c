@@ -154,9 +154,9 @@ int
 pgexporter_bind_unix_socket(const char* directory, const char* file, int* fd)
 {
    int status;
-   char buf[107];
    struct stat st = {0};
    struct sockaddr_un addr;
+   char buf[sizeof(addr.sun_path)];
    struct configuration* config;
 
    config = (struct configuration*)shmem;
@@ -174,6 +174,12 @@ pgexporter_bind_unix_socket(const char* directory, const char* file, int* fd)
    if (!directory)
    {
       directory = "/tmp/";
+   }
+
+   if (strlen(directory) + 1 + strlen(file) >= sizeof(addr.sun_path))
+   {
+      pgexporter_log_error("pgexporter_bind_unix_socket: path too long: %s/%s", directory, file);
+      goto error;
    }
 
    memset(&buf, 0, sizeof(buf));
