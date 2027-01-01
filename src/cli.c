@@ -644,6 +644,7 @@ main(int argc, char** argv)
       if (pgexporter_connect(host, atoi(port), &socket))
       {
          warnx("pgexporter-cli: No route to host: %s:%s", host, port);
+         exit_code = 1;
          goto done;
       }
 
@@ -710,6 +711,7 @@ password:
       if (pgexporter_remote_management_scram_sha256(username, password, socket, &s_ssl) != AUTH_SUCCESS)
       {
          warnx("pgexporter-cli: Bad credentials for %s", username);
+         exit_code = 1;
          goto done;
       }
    }
