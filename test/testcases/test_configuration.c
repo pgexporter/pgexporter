@@ -836,6 +836,42 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST(test_configuration_internal_metrics_idle_histogram)
+{
+   struct configuration* config = (struct configuration*)shmem;
+   const char* filter = "WHERE state = 'idle'";
+   char* query = NULL;
+   char* match = NULL;
+
+   MCTF_ASSERT_PTR_NONNULL(config, cleanup, "configuration is not initialized");
+
+   pgexporter_test_config_save();
+
+   MCTF_ASSERT_INT_EQ(pgexporter_read_internal_yaml_metrics(config, true), 0,
+                      cleanup, "failed to load the internal metrics YAML");
+
+   for (int i = 0; i < config->number_of_metrics; i++)
+   {
+      if (!strcmp(config->prometheus[i].tag, "pg_process_idle_seconds"))
+      {
+         MCTF_ASSERT_PTR_NONNULL(config->prometheus[i].pg_root, cleanup, "pg_process_idle_seconds has no query");
+         query = config->prometheus[i].pg_root->node.query;
+         break;
+      }
+   }
+   MCTF_ASSERT_PTR_NONNULL(query, cleanup, "pg_process_idle_seconds is missing from the internal metrics");
+
+   /* The count and the buckets must cover the same sessions */
+   match = strstr(query, filter);
+   MCTF_ASSERT_PTR_NONNULL(match, cleanup, "the count must only cover idle sessions: %s", query);
+   MCTF_ASSERT_PTR_NONNULL(strstr(match + strlen(filter), filter), cleanup,
+                           "the buckets must only cover idle sessions: %s", query);
+
+cleanup:
+   pgexporter_test_config_restore();
+   MCTF_FINISH();
+}
+
 MCTF_TEST_NEGATIVE(test_configuration_json_parse_error_no_leak)
 {
    struct configuration* config = (struct configuration*)shmem;
