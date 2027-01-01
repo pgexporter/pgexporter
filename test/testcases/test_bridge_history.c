@@ -301,6 +301,36 @@ cleanup:
    MCTF_FINISH();
 }
 
+/* A NaN sample, like an empty summary has, doesn't lose the rest of the snapshot */
+MCTF_TEST(test_bridge_history_nan_sample)
+{
+   const char* bodies[1] = {
+      "# HELP rpc_seconds Duration\n"
+      "# TYPE rpc_seconds gauge\n"
+      "rpc_seconds{quantile=\"0.5\"} NaN\n"
+      "\n"
+      "# HELP up_state State\n"
+      "# TYPE up_state gauge\n"
+      "up_state 1\n"};
+   struct prometheus_bridge* bridge = NULL;
+   struct history_record* out = NULL;
+   int count = 0;
+   int ports[1] = {0};
+   time_t now = time(NULL);
+
+   MCTF_ASSERT_INT_EQ(scrape_endpoints(bodies, 1, &bridge, ports), 0, cleanup, "scrape failed");
+   MCTF_ASSERT_INT_EQ(pgexporter_history_init(pgexporter_bridge_history_store()), 0, cleanup, "init failed");
+   MCTF_ASSERT_INT_EQ(pgexporter_bridge_history_store_metrics(bridge), 0, cleanup, "store failed");
+   MCTF_ASSERT_INT_EQ(pgexporter_history_query_range("up_state", now - 10, now + 10, &out, &count), 0,
+                      cleanup, "query failed");
+   MCTF_ASSERT_INT_EQ(count, 1, cleanup, "the other metric should be stored, got %d", count);
+
+cleanup:
+   pgexporter_history_records_free(out, count);
+   pgexporter_prometheus_client_destroy_bridge(bridge);
+   MCTF_FINISH();
+}
+
 MCTF_TEST(test_bridge_history_escaped_label_round_trips)
 {
    const char* bodies[1] = {
