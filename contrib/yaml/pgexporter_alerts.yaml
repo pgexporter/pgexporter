@@ -33,7 +33,7 @@ alerts:
 - name: subscription_worker_down
   description: Subscription apply worker is not running
   type: query
-  query: "SELECT COUNT(*) FROM pg_subscription WHERE subenabled AND oid NOT IN (SELECT subid FROM pg_stat_subscription WHERE relid IS NULL)"
+  query: "SELECT COUNT(*) FROM pg_subscription WHERE subenabled AND NOT pg_is_in_recovery() AND oid NOT IN (SELECT subid FROM pg_stat_subscription WHERE relid IS NULL AND pid IS NOT NULL)"
   operator: ">"
   threshold: 0
   servers: all
