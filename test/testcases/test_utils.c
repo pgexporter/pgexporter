@@ -836,6 +836,7 @@ cleanup:
 MCTF_TEST_NEGATIVE(test_utils_extract_username_database_bounds)
 {
    unsigned char trailing_key[] = {0, 0, 0, 14, 0, 3, 0, 0, 'u', 's', 'e', 'r', 0, 0};
+   unsigned char no_user[] = {0, 0, 0, 24, 0, 3, 0, 0, 'd', 'a', 't', 'a', 'b', 'a', 's', 'e', 0, 'a', 'd', 'm', 'i', 'n', 0, 0};
    unsigned char value_as_key[] = {0, 0, 0, 23, 0, 3, 0, 0, 'u', 's', 'e', 'r', 0, 'd', 'a', 't', 'a', 'b', 'a', 's', 'e', 0, 0};
    struct message msg = {0};
    char* username = NULL;
@@ -849,6 +850,13 @@ MCTF_TEST_NEGATIVE(test_utils_extract_username_database_bounds)
    MCTF_ASSERT_PTR_NULL(username, cleanup, "username must remain NULL on trailing key");
    MCTF_ASSERT_PTR_NULL(database, cleanup, "database must remain NULL on trailing key");
    MCTF_ASSERT_PTR_NULL(appname, cleanup, "appname must remain NULL on trailing key");
+
+   msg.data = no_user;
+   msg.length = sizeof(no_user);
+   MCTF_ASSERT(pgexporter_extract_username_database(&msg, &username, &database, &appname) != 0, cleanup,
+               "database without user should fail");
+   MCTF_ASSERT_PTR_NULL(username, cleanup, "username must remain NULL without user");
+   MCTF_ASSERT_PTR_NULL(database, cleanup, "database must remain NULL without user");
 
    msg.data = value_as_key;
    msg.length = sizeof(value_as_key);
