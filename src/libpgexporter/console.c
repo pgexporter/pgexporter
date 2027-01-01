@@ -313,7 +313,8 @@ console_refresh_metrics(int endpoint, struct console_page* console)
 {
    struct prometheus_bridge* bridge = NULL;
    struct configuration* config = NULL;
-   int effective_endpoint = endpoint;
+   struct endpoint local = {0};
+   struct endpoint* target = NULL;
 
    if (console == NULL)
    {
@@ -322,27 +323,27 @@ console_refresh_metrics(int endpoint, struct console_page* console)
    }
 
    config = (struct configuration*)shmem;
-   if (config != NULL)
+   if (endpoint >= 0 && endpoint < config->number_of_endpoints && config->endpoints[endpoint].port != 0)
    {
-      if (config->number_of_endpoints <= 0 || effective_endpoint >= config->number_of_endpoints || config->endpoints[effective_endpoint].port == 0)
+      target = &config->endpoints[endpoint];
+   }
+   else if (config->metrics > 0)
+   {
+      /* The local listener is a console fallback, not a configured bridge endpoint. */
+      const char* host = config->host;
+      if (host[0] == '\0' || !strcmp(host, "*") || !strcmp(host, "0.0.0.0"))
       {
-         if (config->metrics > 0)
-         {
-            effective_endpoint = 0;
-            config->number_of_endpoints = 1;
-            /* Use loopback if host is wildcard/empty */
-            const char* h = (strlen(config->host) == 0 || strcmp(config->host, "*") == 0 || strcmp(config->host, "0.0.0.0") == 0) ? "127.0.0.1" : config->host;
-            strncpy(config->endpoints[0].host, h, MISC_LENGTH - 1);
-            config->endpoints[0].host[MISC_LENGTH - 1] = '\0';
-            config->endpoints[0].port = config->metrics;
-            config->endpoints[0].tls = strlen(config->metrics_cert_file) > 0;
-         }
-         else
-         {
-            pgexporter_log_error("No Prometheus endpoint configured and metrics listener disabled");
-            goto error;
-         }
+         host = "127.0.0.1";
       }
+      pgexporter_snprintf(local.host, sizeof(local.host), "%s", host);
+      local.port = config->metrics;
+      local.tls = config->metrics_cert_file[0] != '\0';
+      target = &local;
+   }
+   else
+   {
+      pgexporter_log_error("No Prometheus endpoint configured and metrics listener disabled");
+      goto error;
    }
 
    if (pgexporter_prometheus_client_create_bridge(&bridge))
@@ -351,9 +352,9 @@ console_refresh_metrics(int endpoint, struct console_page* console)
       goto error;
    }
 
-   if (pgexporter_prometheus_client_get(effective_endpoint, bridge))
+   if (pgexporter_prometheus_client_get_endpoint(target, bridge))
    {
-      pgexporter_log_error("Failed to fetch metrics from endpoint %d", effective_endpoint);
+      pgexporter_log_error("Failed to fetch metrics from endpoint %s:%d", target->host, target->port);
       goto error;
    }
 

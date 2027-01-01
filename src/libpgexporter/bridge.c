@@ -176,6 +176,10 @@ pgexporter_bridge(SSL* client_ssl, int client_fd)
    {
       pgexporter_http_respond_400(client_ssl, client_fd);
    }
+   else if (config->number_of_endpoints == 0)
+   {
+      pgexporter_http_respond_404(client_ssl, client_fd);
+   }
    else
    {
       pgexporter_http_server_dispatch(client_ssl, client_fd, req,
@@ -213,6 +217,10 @@ pgexporter_bridge_json(SSL* client_ssl, int client_fd)
    if (pgexporter_http_server_parse(client_ssl, client_fd, &req) != MESSAGE_STATUS_OK)
    {
       pgexporter_http_respond_400(client_ssl, client_fd);
+   }
+   else if (config->number_of_endpoints == 0)
+   {
+      pgexporter_http_respond_404(client_ssl, client_fd);
    }
    else
    {

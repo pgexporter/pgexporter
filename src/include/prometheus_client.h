@@ -116,6 +116,15 @@ pgexporter_prometheus_client_destroy_bridge(struct prometheus_bridge* bridge);
 int
 pgexporter_prometheus_client_get(int endpoint, struct prometheus_bridge* bridge);
 
+/**
+ * Scrape a caller-supplied endpoint without registering it in shared memory.
+ * @param endpoint The endpoint to scrape
+ * @param bridge The bridge to populate
+ * @return 0 on success, otherwise 1
+ */
+int
+pgexporter_prometheus_client_get_endpoint(struct endpoint* endpoint, struct prometheus_bridge* bridge);
+
 #ifdef __cplusplus
 }
 #endif

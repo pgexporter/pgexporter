@@ -22,6 +22,10 @@ The `bridge_endpoints` setting is a comma-separated list of endpoints that shoul
 be aggregated. Prefix an endpoint with `https://` to scrape it over TLS, e.g.
 `bridge_endpoints = localhost:5001, https://localhost:5002`.
 
+When no `bridge_endpoints` are configured, the bridge and JSON bridge
+listeners return HTTP 404. The console can still display metrics from the
+local `/metrics` listener without adding it to the bridge configuration.
+
 ### Inbound TLS
 
 The bridge (and bridge/JSON) listener can serve HTTPS the same way the
