@@ -245,6 +245,9 @@ An unknown path returns `404`, an unparsable `timestamp`/`duration` returns
 `400`, and a successful (possibly empty) query returns `200` with a JSON
 array of matching records.
 
+The `value` of a record is a number, or `null` when the stored value is NaN or
+infinite, since JSON has no representation for those.
+
 The endpoint supports TLS via the `history_cert_file`, `history_key_file`
 and `history_ca_file` configuration keys; when unset, the endpoint serves
 plain HTTP.

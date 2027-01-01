@@ -225,6 +225,10 @@ MCTF_TEST_NEGATIVE(test_json_parse_string_invalid)
    MCTF_ASSERT(ret != 0, cleanup, "parsing invalid JSON should fail");
    MCTF_ASSERT_PTR_NULL(obj, cleanup, "obj should be NULL on parse failure");
 
+   ret = pgexporter_json_parse_string("{\"value\":1e-}", &obj);
+   MCTF_ASSERT(ret != 0, cleanup, "an incomplete exponent should fail");
+   MCTF_ASSERT_PTR_NULL(obj, cleanup, "obj should be NULL on parse failure");
+
 cleanup:
    pgexporter_json_destroy(obj);
    MCTF_FINISH();

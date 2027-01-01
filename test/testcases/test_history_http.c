@@ -383,10 +383,44 @@ MCTF_TEST(test_history_http_zero_duration_zero_width_window)
 
    body = (char*)response->payload.data;
    MCTF_ASSERT_PTR_NONNULL(body, cleanup, "expected a response body");
-   MCTF_ASSERT_PTR_NONNULL(strstr(body, "\"value\": 1.000000"), cleanup,
+   MCTF_ASSERT_PTR_NONNULL(strstr(body, "\"value\": 1.0"), cleanup,
                            "expected only the exact-timestamp row in a zero-width window: %s", body);
-   MCTF_ASSERT(strstr(body, "\"value\": 2.000000") == NULL, cleanup,
+   MCTF_ASSERT(strstr(body, "\"value\": 2.0") == NULL, cleanup,
                "row outside a zero-width window should not be returned: %s", body);
+
+cleanup:
+   pgexporter_http_response_destroy(response);
+   MCTF_FINISH();
+}
+
+MCTF_TEST(test_history_http_small_value_keeps_precision)
+{
+   struct history_record in[1];
+   struct http_response* response = NULL;
+   char path[256];
+   char* body = NULL;
+   char* value = NULL;
+   double expected = 1.2345678901234567e-7;
+   time_t now = time(NULL);
+
+   MCTF_ASSERT_INT_EQ(pgexporter_history_init(pgexporter_local_history_store()), 0, cleanup, "init failed");
+   make_record(&in[0], now, "s", "small_value_metric", "", expected);
+   MCTF_ASSERT_INT_EQ(pgexporter_history_write_batch(in, 1), 0, cleanup, "write_batch failed");
+   MCTF_ASSERT_INT_EQ(pgexporter_history_shutdown(), 0, cleanup, "shutdown before request failed");
+
+   pgexporter_snprintf(path, sizeof(path), "/history/small_value_metric?timestamp=%ld&duration=0", (long)now);
+
+   MCTF_ASSERT_INT_EQ(do_http_get(path, &response), PGEXPORTER_HTTP_STATUS_OK, cleanup,
+                      "HTTP request failed at the transport layer");
+   MCTF_ASSERT_PTR_NONNULL(response, cleanup, "no response object returned");
+   MCTF_ASSERT_INT_EQ(response->status_code, 200, cleanup, "expected 200, got %d", response->status_code);
+
+   body = (char*)response->payload.data;
+   MCTF_ASSERT_PTR_NONNULL(body, cleanup, "expected a response body");
+   value = strstr(body, "\"value\": ");
+   MCTF_ASSERT_PTR_NONNULL(value, cleanup, "expected a value: %s", body);
+   MCTF_ASSERT(strtod(value + strlen("\"value\": "), NULL) == expected, cleanup,
+               "small value lost precision: %s", body);
 
 cleanup:
    pgexporter_http_response_destroy(response);
