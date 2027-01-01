@@ -1060,7 +1060,7 @@ cleanup:
 }
 
 static int
-write_metrics_file(char* path, const char* content)
+write_temp_file(char* path, const char* content)
 {
    int fd = -1;
    FILE* file = NULL;
@@ -1082,6 +1082,35 @@ write_metrics_file(char* path, const char* content)
    fclose(file);
 
    return 0;
+}
+
+MCTF_TEST(test_configuration_no_server_section)
+{
+   char path[] = "/tmp/pgexporter_test_no_server_XXXXXX";
+   void* memory = NULL;
+   struct configuration* config = NULL;
+
+   MCTF_ASSERT_INT_EQ(write_temp_file(path, "[pgexporter]\nhost = localhost\n"), 0,
+                      cleanup, "failed to write the configuration");
+   MCTF_ASSERT_INT_EQ(pgexporter_create_shared_memory(sizeof(struct configuration), HUGEPAGE_OFF, &memory), 0,
+                      cleanup, "failed to create shared memory");
+   pgexporter_init_configuration(memory);
+   config = (struct configuration*)memory;
+
+   /* The last metric name precedes the server array. */
+   config->metric_names[NUMBER_OF_METRIC_NAMES - 1][0] = 'x';
+   MCTF_ASSERT_INT_EQ(pgexporter_read_configuration(memory, path), 0, cleanup, "failed to read the global section");
+   MCTF_ASSERT_STR_EQ(config->host, "localhost", cleanup, "global host was not read");
+   MCTF_ASSERT_INT_EQ(config->number_of_servers, 0, cleanup, "unexpected server");
+   MCTF_ASSERT_INT_EQ(config->metric_names[NUMBER_OF_METRIC_NAMES - 1][0], 'x', cleanup, "write before the server array");
+
+cleanup:
+   if (memory != NULL)
+   {
+      pgexporter_destroy_shared_memory(memory, sizeof(struct configuration));
+   }
+   unlink(path);
+   MCTF_FINISH();
 }
 
 static int
@@ -1132,8 +1161,8 @@ duplicate_metric_names(bool json)
    int idx = 0;
    int number_of_metrics = 0;
 
-   MCTF_ASSERT_INT_EQ(write_metrics_file(first, json ? json_content : yaml), 0, cleanup, "failed to write the first metrics file");
-   MCTF_ASSERT_INT_EQ(write_metrics_file(second, json ? json_content : yaml), 0, cleanup, "failed to write the second metrics file");
+   MCTF_ASSERT_INT_EQ(write_temp_file(first, json ? json_content : yaml), 0, cleanup, "failed to write the first metrics file");
+   MCTF_ASSERT_INT_EQ(write_temp_file(second, json ? json_content : yaml), 0, cleanup, "failed to write the second metrics file");
 
    MCTF_ASSERT_INT_EQ(pgexporter_create_shared_memory(sizeof(struct configuration), HUGEPAGE_OFF, &running), 0,
                       cleanup, "failed to create shared memory for the running configuration");
