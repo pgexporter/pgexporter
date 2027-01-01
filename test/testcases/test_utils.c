@@ -1090,6 +1090,101 @@ cleanup:
    MCTF_FINISH();
 }
 
+MCTF_TEST(test_utils_set_proc_title_strict)
+{
+#ifdef __linux__
+   struct configuration* config = NULL;
+   unsigned int original = UPDATE_PROCESS_TITLE_VERBOSE;
+   char area[512];
+   char* argv[2];
+   char* title = "pgexporter: test/strict";
+   int nonzero = 0;
+
+   config = (struct configuration*)shmem;
+   MCTF_ASSERT_PTR_NONNULL(config, cleanup, "configuration is null");
+   original = config->update_process_title;
+
+   /* The command line is longer than the buffer for the title (256 bytes) */
+   memset(area, 'x', sizeof(area) - 1);
+   area[sizeof(area) - 1] = '\0';
+   argv[0] = area;
+   argv[1] = NULL;
+
+   config->update_process_title = UPDATE_PROCESS_TITLE_STRICT;
+   pgexporter_set_proc_title(1, argv, "test", "strict");
+
+   MCTF_ASSERT_STR_EQ(area, title, cleanup, "process title mismatch");
+   for (size_t i = strlen(title); i < sizeof(area); i++)
+   {
+      if (area[i] != '\0')
+      {
+         nonzero++;
+      }
+   }
+   MCTF_ASSERT_INT_EQ(nonzero, 0, cleanup, "bytes after the process title are not cleared");
+
+cleanup:
+   if (config != NULL)
+   {
+      config->update_process_title = original;
+   }
+   MCTF_FINISH();
+#else
+   MCTF_SKIP("the process title is only written over argv on Linux");
+#endif
+}
+
+MCTF_TEST(test_utils_set_proc_title_verbose)
+{
+#ifdef __linux__
+   struct configuration* config = NULL;
+   unsigned int original = UPDATE_PROCESS_TITLE_VERBOSE;
+   char area[512];
+   char* argv[2];
+   char* title = "pgexporter: test/verbose";
+   int nonzero = 0;
+
+   config = (struct configuration*)shmem;
+   MCTF_ASSERT_PTR_NONNULL(config, cleanup, "configuration is null");
+   original = config->update_process_title;
+
+   /* Same size as in test_utils_set_proc_title_strict, because the length
+    * of the command line is only measured once per process */
+   memset(area, 'x', sizeof(area) - 1);
+   area[sizeof(area) - 1] = '\0';
+   argv[0] = area;
+   argv[1] = NULL;
+
+   config->update_process_title = UPDATE_PROCESS_TITLE_VERBOSE;
+
+   pgexporter_set_proc_title(1, argv, "test", NULL);
+   MCTF_ASSERT_STR_EQ(area, "pgexporter: test", cleanup, "first process title mismatch");
+
+   /* The short title must not become the limit for the next one */
+   memset(area, 'x', sizeof(area) - 1);
+   pgexporter_set_proc_title(1, argv, "test", "verbose");
+
+   MCTF_ASSERT_STR_EQ(area, title, cleanup, "second process title mismatch");
+   for (size_t i = strlen(title); i < sizeof(area); i++)
+   {
+      if (area[i] != '\0')
+      {
+         nonzero++;
+      }
+   }
+   MCTF_ASSERT_INT_EQ(nonzero, 0, cleanup, "bytes after the process title are not cleared");
+
+cleanup:
+   if (config != NULL)
+   {
+      config->update_process_title = original;
+   }
+   MCTF_FINISH();
+#else
+   MCTF_SKIP("the process title is only written over argv on Linux");
+#endif
+}
+
 MCTF_TEST_NEGATIVE(test_management_read_json_bounds)
 {
    int sv[2] = {-1, -1};

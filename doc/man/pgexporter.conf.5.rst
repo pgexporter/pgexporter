@@ -178,8 +178,9 @@ update_process_title
   only on those systems that do not provide a native way to set the process title (e.g., Linux).
   On other systems, there is no difference between strict and minimal and the assumed behaviour is minimal
   even if strict is used. never and verbose are always honored, on every system. On Linux systems the
-  process title is always trimmed to 255 characters, while on system that provide a natve way to set the
-  process title it can be longer. Default is verbose
+  process title is always trimmed to the initial length of the command line and the environment, and to
+  at most 255 characters, while on systems that provide a native way to set the process title it can be
+  longer. Default is verbose
 
 collectors
   Comma-separated list of collectors to enable. If specified, only listed collectors will produce metrics.
