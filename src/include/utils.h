@@ -390,9 +390,9 @@ pgexporter_base64_decode(char* encoded, size_t encoded_length, void** raw, size_
  * The function will autonomously check the update policy set
  * via the configuration option `update_process_title` and
  * will do nothing if the setting is `never`.
- * In the case the policy is set to `strict`, the process title
- * will not overflow the initial command line length (i.e., strlen(argv[*]))
- * otherwise it will do its best to set the title to the desired string.
+ * On platforms without a native call to set the process title, the
+ * title is cut to the initial length of the command line and the
+ * environment that follows it, whatever the policy.
  *
  * The policies `strict` and `minimal` will be honored only on Linux platforms
  * where a native call to set the process title is not available.
