@@ -178,7 +178,7 @@ struct periodic_watcher
 #if HAVE_LINUX
    int fd; /**< File descriptor for epoll-based periodic watcher. */
 #else
-   int interval; /**< Interval for kqueue timer. */
+   int64_t interval; /**< Interval for kqueue timer. */
 #endif               /* HAVE_LINUX */
    void (*cb)(void); /**< Event callback. */
 };
